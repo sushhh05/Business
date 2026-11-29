@@ -116,40 +116,34 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
   ctx.textAlign = 'left';
   ctx.fillText('INVOICE', tL, 24);
 
-  // 2. Large serif INVOICE heading matching reference PDF
+  // 2. Large serif Company Name heading
   ctx.fillStyle = '#181a18';
-  ctx.font = 'normal 34px "Playfair Display", Georgia, serif';
-  ctx.fillText('INVOICE', tL, 52);
+  ctx.font = 'bold 26px "Playfair Display", Georgia, serif';
+  ctx.fillText(COMPANY_INFO.name, tL, 48);
 
-  // 3. Company Name (bold) + Tagline (regular) on same line
-  const compPrefix = `${COMPANY_INFO.name} `;
-  ctx.fillStyle = '#141614';
-  ctx.font = 'bold 12px "Inter", sans-serif';
-  ctx.fillText(compPrefix, tL, 96);
-  const compPrefixW = ctx.measureText(compPrefix).width;
+  // 3. Tagline & Business Details Block
+  ctx.fillStyle = '#262926';
+  ctx.font = 'normal 12px "Inter", sans-serif';
+  ctx.fillText(COMPANY_INFO.tagline, tL, 84);
 
   ctx.fillStyle = '#262926';
   ctx.font = 'normal 11.5px "Inter", sans-serif';
-  ctx.fillText(COMPANY_INFO.tagline, tL + compPrefixW, 96);
-
-  ctx.fillStyle = '#262926';
-  ctx.font = 'normal 11.5px "Inter", sans-serif';
-  ctx.fillText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 114);
+  ctx.fillText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 104);
 
   ctx.fillStyle = '#141614';
-  ctx.font = 'normal 11.5px "Inter", sans-serif';
-  ctx.fillText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 134);
+  ctx.font = '600 11.5px "Inter", sans-serif';
+  ctx.fillText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 124);
 
   // Horizontal Rule 1
   ctx.strokeStyle = '#a3a6a3';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(tL, 154);
-  ctx.lineTo(tR, 154);
+  ctx.moveTo(tL, 146);
+  ctx.lineTo(tR, 146);
   ctx.stroke();
 
   // 4. Invoice Metadata
-  const metaY = 164;
+  const metaY = 158;
   ctx.fillStyle = '#141614';
 
   ctx.font = 'bold 12px "Inter", sans-serif';

@@ -926,20 +926,19 @@ export default function BillEntry({
                 INVOICE
               </div>
 
-              {/* Title & Header Block matching reference PDF */}
+              {/* Title & Header Block */}
               <div className="mb-3">
-                <h1 className="serif-title text-2xl sm:text-[26px] font-normal tracking-wide text-slate-900 mb-1.5">
-                  INVOICE
+                <h1 className="serif-title text-2xl font-bold tracking-tight text-slate-950 mb-1">
+                  {COMPANY_INFO.name}
                 </h1>
-                <div className="text-[11px] text-slate-800 leading-snug space-y-0.5">
-                  <p>
-                    <strong className="font-bold text-slate-950">{COMPANY_INFO.name}</strong>{' '}
-                    <span className="text-slate-700">{COMPANY_INFO.tagline}</span>
+                <div className="text-[11.5px] text-slate-800 leading-snug space-y-0.5">
+                  <p className="text-slate-600 font-medium">
+                    {COMPANY_INFO.tagline}
                   </p>
-                  <p className="text-slate-700">
+                  <p className="text-slate-600">
                     {COMPANY_INFO.address} Phone: {COMPANY_INFO.phone}
                   </p>
-                  <p className="text-slate-800 pt-0.5">
+                  <p className="text-slate-800 font-medium">
                     Proprietor: {COMPANY_INFO.proprietor}
                   </p>
                 </div>
@@ -968,12 +967,12 @@ export default function BillEntry({
               <div className="w-full overflow-hidden mb-3">
                 <table className="invoice-table w-full">
                   <colgroup>
-                    <col style={{ width: '8%' }} />
-                    <col style={{ width: '42%' }} />
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '12%' }} />
-                    <col style={{ width: '13%' }} />
-                    <col style={{ width: '13%' }} />
+                    <col style={{ width: '7%' }} />
+                    <col style={{ width: '37%' }} />
+                    <col style={{ width: '11%' }} />
+                    <col style={{ width: '15%' }} />
+                    <col style={{ width: '14%' }} />
+                    <col style={{ width: '16%' }} />
                   </colgroup>
                   <thead>
                     <tr>

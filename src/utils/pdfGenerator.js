@@ -198,38 +198,34 @@ export function generateVectorInvoicePdfBytes({
   }
 
   function drawFullHeader(p) {
-    // Large serif INVOICE heading matching reference PDF
-    p.drawText('INVOICE', tL, 76, 'F3', 28, 0.10, 0.12, 0.10, 'left');
+    // Large serif Company Name heading
+    p.drawText(COMPANY_INFO.name, tL, 68, 'F3', 24, 0.10, 0.12, 0.10, 'left');
 
-    // Company Name (bold) + Tagline (regular) on same line
-    const compName = `${COMPANY_INFO.name} `;
-    p.drawText(compName, tL, 98, 'F2', 10, 0.08, 0.10, 0.08, 'left');
-    const compW = approxPdfTextWidth(compName, 10, true);
-    p.drawText(COMPANY_INFO.tagline, tL + compW, 98, 'F1', 10, 0.15, 0.17, 0.15, 'left');
-
-    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 113, 'F1', 9.5, 0.15, 0.17, 0.15, 'left');
-    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 134, 'F1', 9.5, 0.08, 0.10, 0.08, 'left');
+    // Tagline, Address & Proprietor
+    p.drawText(COMPANY_INFO.tagline, tL, 90, 'F1', 10, 0.15, 0.17, 0.15, 'left');
+    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 106, 'F1', 9.5, 0.15, 0.17, 0.15, 'left');
+    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 124, 'F2', 9.5, 0.08, 0.10, 0.08, 'left');
 
     // Divider 1
-    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(144)} m ${tR.toFixed(2)} ${toPdfY(144)} l S`);
+    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(136)} m ${tR.toFixed(2)} ${toPdfY(136)} l S`);
 
     // Metadata
     const invLbl = 'Invoice No.: ';
-    p.drawText(invLbl, tL, 162, 'F2', 10, 0.08, 0.10, 0.08, 'left');
-    p.drawText(invoiceNo || '—', tL + approxPdfTextWidth(invLbl, 10, true), 162, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(invLbl, tL, 154, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(invoiceNo || '—', tL + approxPdfTextWidth(invLbl, 10, true), 154, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
     const dtLbl = 'Invoice Date: ';
-    p.drawText(dtLbl, tL, 182, 'F2', 10, 0.08, 0.10, 0.08, 'left');
-    p.drawText(dateStr, tL + approxPdfTextWidth(dtLbl, 10, true), 182, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(dtLbl, tL, 174, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(dateStr, tL + approxPdfTextWidth(dtLbl, 10, true), 174, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
     const billLbl = 'Bill To (M/s): ';
-    p.drawText(billLbl, tL, 202, 'F2', 10, 0.08, 0.10, 0.08, 'left');
-    p.drawText(customerName || '—', tL + approxPdfTextWidth(billLbl, 10, true), 202, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(billLbl, tL, 194, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(customerName || '—', tL + approxPdfTextWidth(billLbl, 10, true), 194, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
     // Divider 2
-    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(214)} m ${tR.toFixed(2)} ${toPdfY(214)} l S`);
+    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(206)} m ${tR.toFixed(2)} ${toPdfY(206)} l S`);
 
-    return 228;
+    return 220;
   }
 
   if (singlePage) {
