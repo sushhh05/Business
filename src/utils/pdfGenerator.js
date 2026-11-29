@@ -156,9 +156,11 @@ export function generateVectorInvoicePdfBytes({
       drawText('TOTAL DUE', boxL + 6, totY + 13, 'F2', 10, 0.06, 0.09, 0.16, 'left');
       drawText(`Rs ${formatMoney(grandTotal)}`, tR - 6, totY + 13, 'F2', 10.5, 0.06, 0.09, 0.16, 'right');
 
-      // Amount in words
+      // Amount in words (bold label + regular value, matching preview)
       const wordY = totY + 28;
-      drawText(`Amount in words: ${numberToIndianWords(grandTotal)}`, tL, wordY, 'F2', 9, 0.06, 0.09, 0.16, 'left');
+      const wordLabel = 'Amount in words:  ';
+      drawText(wordLabel, tL, wordY, 'F2', 9, 0.06, 0.09, 0.16, 'left');
+      drawText(numberToIndianWords(grandTotal), tL + approxPdfTextWidth(wordLabel, 9, true), wordY, 'F1', 9, 0.06, 0.09, 0.16, 'left');
 
       ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(wordY + 8)} m ${tR.toFixed(2)} ${toPdfY(wordY + 8)} l S`);
 
@@ -179,32 +181,42 @@ export function generateVectorInvoicePdfBytes({
   function startPage() {
     const ops = [];
     ops.push(`1 1 1 rg 0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)} re f`);
+    // Subtle outer sheet border matching Invoice Preview & WhatsApp image
+    ops.push(`0.89 0.91 0.94 RG 0.7 w 22 18 ${(pageW - 44).toFixed(2)} ${(pageH - 36).toFixed(2)} re S`);
     const h = createDrawHelpers(ops);
     h.drawText('INVOICE', tL, 38, 'F1', 7.5, 0.55, 0.60, 0.65, 'left');
     return { ops, ...h };
   }
 
   function drawFullHeader(p) {
-    // Company Name Heading
-    p.drawText(COMPANY_INFO.name, tL, 62, 'F2', 20, 0.06, 0.09, 0.16, 'left');
+    // Company Name Heading (Serif Bold matching Playfair Display in Invoice Preview)
+    p.drawText(COMPANY_INFO.name, tL, 62, 'F3', 21, 0.04, 0.06, 0.12, 'left');
 
     // Tagline & Business Details Block
-    p.drawText(COMPANY_INFO.tagline, tL, 78, 'F1', 9.5, 0.28, 0.33, 0.40, 'left');
-    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 91, 'F1', 9, 0.28, 0.33, 0.40, 'left');
-    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 104, 'F2', 9, 0.12, 0.16, 0.23, 'left');
+    p.drawText(COMPANY_INFO.tagline, tL, 79, 'F1', 9.5, 0.28, 0.33, 0.40, 'left');
+    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 92, 'F1', 9, 0.28, 0.33, 0.40, 'left');
+    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 105, 'F1', 9, 0.12, 0.16, 0.23, 'left');
 
     // Divider Line 1
-    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(114)} m ${tR.toFixed(2)} ${toPdfY(114)} l S`);
+    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(115)} m ${tR.toFixed(2)} ${toPdfY(115)} l S`);
 
-    // Metadata Block
-    p.drawText(`Invoice No.: ${invoiceNo || '—'}`, tL, 127, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-    p.drawText(`Invoice Date: ${dateStr}`, tL, 140, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-    p.drawText(`Bill To (M/s): ${customerName || '—'}`, tL, 153, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    // Metadata Block (bold labels, regular values for No./Date, bold for Bill To)
+    const invLbl = 'Invoice No.:  ';
+    p.drawText(invLbl, tL, 128, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(invoiceNo || '—', tL + approxPdfTextWidth(invLbl, 9.5, true), 128, 'F1', 9.5, 0.06, 0.09, 0.16, 'left');
+
+    const dtLbl = 'Invoice Date:  ';
+    p.drawText(dtLbl, tL, 141, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(dateStr, tL + approxPdfTextWidth(dtLbl, 9.5, true), 141, 'F1', 9.5, 0.06, 0.09, 0.16, 'left');
+
+    const billLbl = 'Bill To (M/s):  ';
+    p.drawText(billLbl, tL, 154, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(customerName || '—', tL + approxPdfTextWidth(billLbl, 9.5, true), 154, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
 
     // Divider Line 2
-    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(161)} m ${tR.toFixed(2)} ${toPdfY(161)} l S`);
+    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(162)} m ${tR.toFixed(2)} ${toPdfY(162)} l S`);
 
-    return 169;
+    return 170;
   }
 
   if (singlePage) {
@@ -286,7 +298,7 @@ export function generateVectorInvoicePdfBytes({
   // Assemble PDF Document
   const objects = [];
   const pageObjIds = [];
-  const firstPageObjId = 5; // 1=Catalog, 2=Pages, 3=F1, 4=F2
+  const firstPageObjId = 6; // 1=Catalog, 2=Pages, 3=F1, 4=F2, 5=F3
 
   pagesOps.forEach((_, i) => {
     pageObjIds.push(firstPageObjId + i * 2);
@@ -296,12 +308,13 @@ export function generateVectorInvoicePdfBytes({
   objects.push(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${totalPages} >>\nendobj\n`);
   objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
   objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+  objects.push('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
 
   pagesOps.forEach((p, i) => {
     const pageId = firstPageObjId + i * 2;
     const contentId = pageId + 1;
     const stream = p.ops.join('\n');
-    objects.push(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Contents ${contentId} 0 R >>\nendobj\n`);
+    objects.push(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Contents ${contentId} 0 R >>\nendobj\n`);
     objects.push(`${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`);
   });
 
