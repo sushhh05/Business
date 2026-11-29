@@ -383,13 +383,11 @@ export async function shareInvoiceAsImage(targetElementOrId, meta = {}, showToas
     const blob = await generateInvoiceCanvasBlob(rec, catalog, { singlePage: !!meta.singlePage });
     const file = new File([blob], fileName, { type: 'image/png' });
 
-    // 1. Mobile Web Share API: Native file sharing directly into WhatsApp
+    // 1. Mobile Web Share API: Native file sharing directly into WhatsApp (image only, no text caption)
     if (navigator.canShare && navigator.canShare({ files: [file] })) {
       try {
         await navigator.share({
-          files: [file],
-          title: `Invoice #${invoiceNo} - ${customerName}`,
-          text: `Biroba Vegetable Suppliers — Invoice #${invoiceNo} for ${customerName}`
+          files: [file]
         });
         showToast('✅ WhatsApp / Share Sheet opened!');
         return;
@@ -422,9 +420,8 @@ export async function shareInvoiceAsImage(targetElementOrId, meta = {}, showToas
     document.body.removeChild(a);
     setTimeout(() => URL.revokeObjectURL(url), 5000);
 
-    // Open WhatsApp Web
-    const waUrl = `https://api.whatsapp.com/send?text=${encodeURIComponent(`Invoice #${invoiceNo} for ${customerName} (Image ready)`)}`;
-    window.open(waUrl, '_blank');
+    // Open WhatsApp Web without prefilled text
+    window.open('https://api.whatsapp.com/send', '_blank');
 
     if (copied) {
       showToast('📋 Invoice image copied! In WhatsApp, press Paste (Ctrl+V) to send.');
