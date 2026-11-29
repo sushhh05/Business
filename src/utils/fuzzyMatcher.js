@@ -278,13 +278,52 @@ export function resolveItemUnit(matchedItem, detectedUnit) {
     return defUnit;
   }
 
-  // Kg synonyms
-  if (/^(kg|kilo|kilos|kgm)$/i.test(cleanUnit)) {
+  // Kg & Gram synonyms
+  if (/^(kg|kilo|kilos|kgm|g|gm|gms|gram|grams)$/i.test(cleanUnit)) {
     if (unitOpt.includes('kg')) return 'kg';
     return defUnit;
   }
 
   return defUnit;
+}
+
+/**
+ * Normalizes gram quantities (e.g. "500", "500gm", "250 g") into kg decimals ("0.5", "0.25").
+ * Preserves piece counts for per-100 / pcs / pkt items (e.g. "Lemon 500" stays 500 pcs).
+ */
+export function normalizeQtyAndUnit(rawQty, detectedUnit, resolvedUnit, matchedItem) {
+  const numQty = parseFloat(rawQty);
+  if (isNaN(numQty) || numQty <= 0) {
+    return { quantity: String(rawQty || '1'), unit: resolvedUnit };
+  }
+
+  const cleanUnit = normalizeString(detectedUnit || '');
+  const isExplicitGrams = /^(g|gm|gms|gram|grams)$/i.test(cleanUnit);
+  const unitOpt = matchedItem?.unitOptions || [matchedItem?.unit || resolvedUnit];
+  const supportsKg = resolvedUnit === 'kg' || unitOpt.includes('kg');
+
+  if (isExplicitGrams) {
+    const kgVal = Math.round((numQty / 1000) * 1000) / 1000;
+    return {
+      quantity: String(kgVal),
+      unit: supportsKg ? 'kg' : resolvedUnit
+    };
+  }
+
+  // If no explicit non-kg unit (like bundle/pkt/pcs/100 pcs) was spoken/written,
+  // treat 3-digit gram numbers (100..999, e.g. 500, 250, 750) as grams -> kg
+  const isPieceOrPack = resolvedUnit === '100 pcs' || resolvedUnit === 'pcs' || resolvedUnit === 'pkt' || matchedItem?.mode === 'per_100';
+  const hasNonKgExplicitUnit = cleanUnit && !/^(kg|kilo|kilos|kgm)$/i.test(cleanUnit);
+
+  if (!isPieceOrPack && !hasNonKgExplicitUnit && supportsKg && numQty >= 100 && numQty < 1000) {
+    const kgVal = Math.round((numQty / 1000) * 1000) / 1000;
+    return {
+      quantity: String(kgVal),
+      unit: 'kg'
+    };
+  }
+
+  return { quantity: String(rawQty), unit: resolvedUnit };
 }
 
 /**
@@ -347,13 +386,14 @@ export function parseRawTextToItems(rawText, catalog = []) {
     if (detectedName) {
       const { matchedItem, score, confidence } = matchItemToCatalog(detectedName, catalog);
       const resolvedUnit = resolveItemUnit(matchedItem, detectedUnit);
+      const normalized = normalizeQtyAndUnit(detectedQty, detectedUnit, resolvedUnit, matchedItem);
 
       parsedItems.push({
         id: `scan_row_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
         rawName: detectedName,
         matchedItemId: matchedItem ? matchedItem.id : '',
-        quantity: detectedQty,
-        unit: resolvedUnit,
+        quantity: normalized.quantity,
+        unit: normalized.unit,
         score,
         confidence
       });

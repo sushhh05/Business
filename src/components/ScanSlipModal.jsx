@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect, useMemo } from 'react';
 import { prepareImageForAI, extractChitDataWithAI } from '../utils/geminiVision';
-import { matchItemToCatalog, matchCustomerToPredefined, resolveItemUnit, parseRawTextToItems } from '../utils/fuzzyMatcher';
+import { matchItemToCatalog, matchCustomerToPredefined, resolveItemUnit, parseRawTextToItems, normalizeQtyAndUnit } from '../utils/fuzzyMatcher';
 import { getCustomerLastRates, computeRowAmount } from '../utils/storage';
 
 export function ScanSlipModal({
@@ -130,19 +130,20 @@ export function ScanSlipModal({
       const rows = (result.items || []).map((it, idx) => {
         const { matchedItem, score, confidence } = matchItemToCatalog(it.rawName, catalog);
         const resolvedUnit = resolveItemUnit(matchedItem, it.unit);
+        const normalized = normalizeQtyAndUnit(it.quantity || '1', it.unit, resolvedUnit, matchedItem);
 
         const itemId = matchedItem ? matchedItem.id : '';
         const lastRateInfo = itemId ? ratesForCust[itemId] : null;
         const rateToUse = lastRateInfo?.rate || '';
-        const mode = resolvedUnit === '100 pcs' ? 'per_100' : (matchedItem?.mode || 'per_kg');
-        const amount = computeRowAmount(it.quantity || '1', rateToUse, '', mode, resolvedUnit);
+        const mode = normalized.unit === '100 pcs' ? 'per_100' : (matchedItem?.mode || 'per_kg');
+        const amount = computeRowAmount(normalized.quantity, rateToUse, '', mode, normalized.unit);
 
         return {
           id: `scan_row_${Date.now()}_${idx}`,
           rawName: it.rawName,
           matchedItemId: itemId,
-          quantity: it.quantity || '1',
-          unit: resolvedUnit,
+          quantity: normalized.quantity,
+          unit: normalized.unit,
           rate: rateToUse,
           amount,
           rateSource: lastRateInfo ? `From Last Bill (#${lastRateInfo.invoiceNo})` : 'First Bill / Manual',
