@@ -8,6 +8,7 @@ import {
   numberToIndianWords,
   COMPANY_INFO
 } from './storage';
+import { generateVectorInvoicePdfBytes } from './pdfGenerator';
 
 /**
  * Renders a pixel-perfect, clean modern corporate invoice directly onto an HTML5 Canvas
@@ -431,5 +432,72 @@ export async function shareInvoiceAsImage(targetElementOrId, meta = {}, showToas
   } catch (err) {
     console.error('Failed to share invoice as image:', err);
     showToast('⚠️ Could not generate image. Please try again.');
+  }
+}
+
+/**
+ * Generate the invoice PDF and share it directly via Mobile Share Sheet (WhatsApp)
+ * or download + open WhatsApp Web on desktop.
+ */
+export async function shareInvoicePdfOnWhatsApp({
+  invoiceNo = 'bill',
+  customerName = 'Customer',
+  date = '',
+  paymentStatus = '',
+  tempoHire = 0,
+  grandTotal = 0,
+  itemsList = [],
+  billCategory,
+  singlePage = false
+}, showToast = () => {}) {
+  try {
+    const safeCustomer = (customerName || 'Customer').trim().replace(/[^a-zA-Z0-9]/g, '_');
+    const fileName = `Biroba_Invoice_${invoiceNo || 'bill'}_${safeCustomer}.pdf`;
+
+    showToast('📄 Preparing PDF to send on WhatsApp...');
+
+    const bytes = generateVectorInvoicePdfBytes({
+      invoiceNo,
+      customerName,
+      date,
+      paymentStatus,
+      tempoHire,
+      grandTotal,
+      itemsList,
+      billCategory,
+      singlePage
+    });
+
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const file = new File([blob], fileName, { type: 'application/pdf' });
+
+    if (navigator.canShare && navigator.canShare({ files: [file] })) {
+      try {
+        await navigator.share({
+          files: [file]
+        });
+        showToast('✅ Share Sheet opened! Select WhatsApp & restaurant.');
+        return;
+      } catch (err) {
+        if (err.name === 'AbortError') return;
+        console.warn('Web Share API PDF error, using fallback:', err);
+      }
+    }
+
+    // Desktop fallback: download PDF and open WhatsApp Web
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+
+    window.open('https://api.whatsapp.com/send', '_blank');
+    showToast('📥 PDF downloaded! Attach/drag it into the restaurant WhatsApp chat.');
+  } catch (err) {
+    console.error('Failed to share invoice PDF:', err);
+    showToast('⚠️ Could not generate PDF for WhatsApp. Please try again.');
   }
 }

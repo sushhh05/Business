@@ -11,7 +11,7 @@ import {
   COMPANY_INFO,
   getCustomerLastRates
 } from '../utils/storage';
-import { shareInvoiceAsImage } from '../utils/whatsappImageShare';
+import { shareInvoiceAsImage, shareInvoicePdfOnWhatsApp } from '../utils/whatsappImageShare';
 import { ScanSlipModal } from './ScanSlipModal';
 
 export default function BillEntry({
@@ -288,6 +288,32 @@ export default function BillEntry({
       date,
       record: currentRec,
       catalog,
+      singlePage: singlePageInvoice
+    }, showToast);
+  }
+
+  async function handleSendPdfWhatsApp() {
+    const itemsForPdf = orderedList.map(v => {
+      const it = items[v.id] || {};
+      return {
+        id: v.id,
+        name: v.name,
+        weight: it.weight,
+        rate: it.rate,
+        amount: it.amount,
+        mode: it.mode || v.mode,
+        unit: getItemUnit(v, it)
+      };
+    });
+    await shareInvoicePdfOnWhatsApp({
+      invoiceNo,
+      customerName,
+      date,
+      paymentStatus,
+      tempoHire,
+      grandTotal,
+      itemsList: itemsForPdf,
+      billCategory: isFruit ? 'FRUITS' : 'VEGETABLES',
       singlePage: singlePageInvoice
     }, showToast);
   }
@@ -886,7 +912,7 @@ export default function BillEntry({
               </label>
             </div>
 
-            <div className="flex items-center gap-1.5">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleSendWhatsApp}
@@ -894,7 +920,16 @@ export default function BillEntry({
                 title="Send Invoice Image via WhatsApp"
               >
                 <span>📲</span>
-                <span>WhatsApp</span>
+                <span>Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSendPdfWhatsApp}
+                className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
+                title="Send Invoice PDF directly on WhatsApp"
+              >
+                <span>📲</span>
+                <span>PDF on WhatsApp</span>
               </button>
               <button
                 type="button"

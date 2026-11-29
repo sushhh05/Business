@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { generateVectorInvoicePdfBytes } from '../utils/pdfGenerator';
+import { shareInvoicePdfOnWhatsApp } from '../utils/whatsappImageShare';
 import { formatDateDisplay } from '../utils/storage';
 
 export function AddCustomCustomerModal({ isOpen, onClose, onSave }) {
@@ -12,6 +13,21 @@ export function AddCustomCustomerModal({ isOpen, onClose, onSave }) {
     if (!val) return;
     onSave(val);
     setName('');
+  }
+
+  async function handleSharePdfOnWhatsApp() {
+    await shareInvoicePdfOnWhatsApp({
+      invoiceNo,
+      customerName,
+      date,
+      paymentStatus,
+      tempoHire,
+      grandTotal,
+      itemsList: orderedItems,
+      billCategory,
+      singlePage
+    }, showToast);
+    onClose();
   }
 
   return (
@@ -114,6 +130,21 @@ export function AddVegetableModal({ isOpen, onClose, onSave, itemType = 'Vegetab
     setQuantity('');
     setRate('');
     setUnitType('kg');
+  }
+
+  async function handleSharePdfOnWhatsApp() {
+    await shareInvoicePdfOnWhatsApp({
+      invoiceNo,
+      customerName,
+      date,
+      paymentStatus,
+      tempoHire,
+      grandTotal,
+      itemsList: orderedItems,
+      billCategory,
+      singlePage
+    }, showToast);
+    onClose();
   }
 
   return (
@@ -265,6 +296,21 @@ export function ExportModal({ isOpen, onClose, billData, catalog, showToast }) {
     }
   }
 
+  async function handleSharePdfOnWhatsApp() {
+    await shareInvoicePdfOnWhatsApp({
+      invoiceNo,
+      customerName,
+      date,
+      paymentStatus,
+      tempoHire,
+      grandTotal,
+      itemsList: orderedItems,
+      billCategory,
+      singlePage
+    }, showToast);
+    onClose();
+  }
+
   return (
     <div className="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-5 space-y-4">
@@ -294,9 +340,13 @@ export function ExportModal({ isOpen, onClose, billData, catalog, showToast }) {
               : 'Default format: 24 items on page 1, remaining items on next page.'}
           </p>
         </div>
-        <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
-          <button type="button" onClick={onClose} className="px-3.5 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Cancel</button>
-          <button type="button" onClick={handleDownloadVectorPdf} className="px-4 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
+        <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
+          <button type="button" onClick={onClose} className="px-3 py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold cursor-pointer">Cancel</button>
+          <button type="button" onClick={handleSharePdfOnWhatsApp} className="px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold flex items-center gap-1 cursor-pointer">
+            <span>📲</span>
+            <span>Send PDF on WhatsApp</span>
+          </button>
+          <button type="button" onClick={handleDownloadVectorPdf} className="px-3.5 py-2 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold cursor-pointer">
             {singlePage ? 'Download Single-Page PDF' : 'Download PDF'}
           </button>
         </div>
