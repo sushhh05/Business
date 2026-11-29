@@ -599,11 +599,11 @@ export default function BillEntry({
                 <span>📋</span>
                 <span>Invoice &amp; Customer Information</span>
               </h2>
-              <div className="flex flex-wrap items-center gap-2">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto">
                 <button
                   type="button"
                   onClick={() => onOpenAddVegetable && onOpenAddVegetable(isFruit ? 'Fruit' : 'Vegetable', searchQuery.trim())}
-                  className="text-xs font-bold text-slate-800 hover:text-slate-950 bg-white hover:bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-300 shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs font-bold text-slate-800 hover:text-slate-950 bg-white hover:bg-slate-50 px-3 py-2 sm:py-1.5 rounded-lg border border-slate-300 shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                   title={isFruit ? "Add a new fruit to bill" : "Add a new product / vegetable to bill"}
                 >
                   <span className="text-emerald-600 font-extrabold text-sm">➕</span>
@@ -612,7 +612,7 @@ export default function BillEntry({
                 <button
                   type="button"
                   onClick={() => setIsVoiceBarOpen(v => !v)}
-                  className={`text-xs font-bold px-3 py-1.5 rounded-lg border shadow-xs transition flex items-center gap-1.5 cursor-pointer ${
+                  className={`text-xs font-bold px-3 py-2 sm:py-1.5 rounded-lg border shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer ${
                     isVoiceBarOpen || isRecordingAI
                       ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
                       : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
@@ -625,7 +625,7 @@ export default function BillEntry({
                 <button
                   type="button"
                   onClick={() => setIsScanModalOpen(true)}
-                  className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-1.5 rounded-lg border border-emerald-600 shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  className="text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 px-3 py-2 sm:py-1.5 rounded-lg border border-emerald-600 shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
                   title="Extract items & quantities directly from camera photo or slip"
                 >
                   <span className="text-sm">📸</span>
@@ -634,7 +634,7 @@ export default function BillEntry({
                 <button
                   type="button"
                   onClick={onNewBlankBill}
-                  className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-1.5 rounded-lg border border-slate-200 transition flex items-center gap-1 cursor-pointer"
+                  className="text-xs font-semibold text-slate-700 hover:text-slate-900 bg-slate-100 hover:bg-slate-200 px-2.5 py-2 sm:py-1.5 rounded-lg border border-slate-200 transition flex items-center justify-center gap-1 cursor-pointer"
                 >
                   <span>✨</span>
                   <span>New Blank Bill</span>
@@ -827,12 +827,12 @@ export default function BillEntry({
                     </p>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-1.5">
+                <div className="flex items-center gap-1.5 w-full sm:w-auto">
                   <button
                     type="button"
                     onClick={toggleAIRecording}
                     disabled={isParsingVoiceAI}
-                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer ${
+                    className={`flex-1 sm:flex-none px-4 py-2 sm:py-1.5 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer ${
                       isRecordingAI
                         ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
                         : 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white'
@@ -848,7 +848,7 @@ export default function BillEntry({
                       if (isRecordingAI) toggleAIRecording();
                       setIsVoiceBarOpen(false);
                     }}
-                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                    className="px-3 py-2 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
                   >
                     ✕
                   </button>
@@ -861,7 +861,7 @@ export default function BillEntry({
                   value={voiceTranscript}
                   onChange={e => setVoiceTranscript(e.target.value)}
                   placeholder="Heard speech appears here (you can also type & tap Apply)..."
-                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                  className="w-full sm:flex-1 min-w-0 px-3 py-2 sm:py-1.5 rounded-lg bg-slate-50 border border-slate-300 text-sm sm:text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
                 />
                 <button
                   type="button"
@@ -1206,11 +1206,11 @@ export default function BillEntry({
               </label>
             </div>
 
-            <div className="flex flex-wrap items-center gap-1.5">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
               <button
                 type="button"
                 onClick={handleSendWhatsApp}
-                className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                 title="Send Invoice Image via WhatsApp"
               >
                 <span>📲</span>
@@ -1219,7 +1219,7 @@ export default function BillEntry({
               <button
                 type="button"
                 onClick={handleSendPdfWhatsApp}
-                className="px-2.5 py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
                 title="Send Invoice PDF directly on WhatsApp"
               >
                 <span>📲</span>
@@ -1228,7 +1228,7 @@ export default function BillEntry({
               <button
                 type="button"
                 onClick={() => onOpenExportModal && onOpenExportModal(singlePageInvoice)}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
               >
                 <span>📄</span>
                 <span>PDF</span>
@@ -1236,7 +1236,7 @@ export default function BillEntry({
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition flex items-center gap-1 cursor-pointer"
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition flex items-center justify-center gap-1 cursor-pointer"
               >
                 <span>🖨️</span>
                 <span>Print</span>
