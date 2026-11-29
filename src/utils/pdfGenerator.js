@@ -33,8 +33,10 @@ function approxPdfTextWidth(text, size, isBold) {
 }
 
 /**
- * Generates an exact single-page corporate invoice PDF, centered in the middle of an A4 page,
- * exactly matching c:\Users\susha\Downloads\INVOICE.pdf.
+ * Generates an invoice PDF matching the reference INVOICE format:
+ * - Default (singlePage = false): Max 24 items per page, serif INVOICE heading,
+ *   company name + tagline on one line, left-aligned table columns, and multi-page support.
+ * - Single Page (singlePage = true): Dynamically scales row heights/fonts to fit all items on 1 page.
  */
 export function generateVectorInvoicePdfBytes({
   invoiceNo,
@@ -44,9 +46,9 @@ export function generateVectorInvoicePdfBytes({
   tempoHire,
   grandTotal,
   itemsList = [],
-  billCategory
+  billCategory,
+  singlePage = false
 }) {
-  const isFruit = billCategory === 'FRUITS';
   const dateStr = formatDateLong(date) || formatDateDisplay(date);
 
   const formattedRows = itemsList.map((item, idx) => ({
@@ -66,172 +68,252 @@ export function generateVectorInvoicePdfBytes({
   const pageW = 595.28;
   const pageH = 841.89;
 
-  // Invoice centered in the middle with balanced margins
+  // Margins matching reference PDF
   const tL = 46;
   const tR = pageW - 46; // 549.28
-  const tW = tR - tL;    // 503.28
+  const tableR = tL + 365; // Compact left-aligned table width matching reference PDF
+  const tW = tableR - tL;
 
-  // Column positions inside the centered invoice table
-  const c1 = tL + 26;   // # (26pt)
-  const c2 = tL + 245;  // Item (219pt)
-  const c3 = tL + 305;  // Qty (60pt)
-  const c4 = tL + 355;  // Unit (50pt)
-  const c5 = tL + 425;  // Rate (70pt)
-                        // Amount: c5 to tR (78.28pt)
+  // Column positions inside the invoice table (left-aligned cells matching reference)
+  const c1 = tL + 32;   // #
+  const c2 = tL + 178;  // Item
+  const c3 = tL + 216;  // Qty
+  const c4 = tL + 252;  // Unit
+  const c5 = tL + 306;  // Rate (Rs)
+                        // Amount (Rs): c5 to tableR
 
   function toPdfY(y) {
     return (pageH - y).toFixed(2);
   }
 
-  // Dynamically calculate row height to ensure ALL items fit on 1 SINGLE PAGE
-  const count = formattedRows.length;
-  let rowHeight = 17;
-  let fontSize = 9;
-  let nameFontSize = 9.5;
+  function createDrawHelpers(ops) {
+    function drawText(text, x, topY, font, size, r, g, b, align = 'left') {
+      const safe = cleanPdfString(text);
+      let drawX = x;
+      const w = approxPdfTextWidth(safe, size, font === 'F2');
+      if (align === 'center') drawX = x - w / 2;
+      else if (align === 'right') drawX = x - w;
+      ops.push(`BT /${font} ${size} Tf ${r} ${g} ${b} rg 1 0 0 1 ${drawX.toFixed(2)} ${toPdfY(topY)} Tm (${safe}) Tj ET`);
+    }
 
-  if (count > 30) {
-    rowHeight = 11.5;
-    fontSize = 7;
-    nameFontSize = 7.5;
-  } else if (count > 22) {
-    rowHeight = 13.5;
-    fontSize = 7.5;
-    nameFontSize = 8;
-  } else if (count > 15) {
-    rowHeight = 15;
-    fontSize = 8.5;
-    nameFontSize = 9;
+    function drawTableHeader(y, thH = 22, fontSize = 9) {
+      ops.push(`0.96 0.96 0.94 rg ${tL} ${toPdfY(y + thH)} ${tW.toFixed(2)} ${thH} re f`);
+      ops.push(`0.82 0.83 0.80 RG 0.6 w ${tL} ${toPdfY(y + thH)} ${tW.toFixed(2)} ${thH} re S`);
+      [c1, c2, c3, c4, c5].forEach(x => {
+        ops.push(`${x.toFixed(2)} ${toPdfY(y)} m ${x.toFixed(2)} ${toPdfY(y + thH)} l S`);
+      });
+
+      const textY = y + thH * 0.66;
+      drawText('#', tL + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      drawText('Item', c1 + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      drawText('Qty', c2 + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      drawText('Unit', c3 + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      drawText('Rate (Rs)', c4 + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      drawText('Amount (Rs)', c5 + 6, textY, 'F1', fontSize, 0.25, 0.27, 0.25, 'left');
+      return y + thH;
+    }
+
+    function drawTableRow(r, y, rowHeight, fontSize) {
+      ops.push(`0.84 0.85 0.82 RG 0.5 w ${tL} ${toPdfY(y + rowHeight)} ${tW.toFixed(2)} ${rowHeight} re S`);
+      [c1, c2, c3, c4, c5].forEach(x => {
+        ops.push(`${x.toFixed(2)} ${toPdfY(y)} m ${x.toFixed(2)} ${toPdfY(y + rowHeight)} l S`);
+      });
+
+      const textOffsetY = rowHeight * 0.68;
+      drawText(r.no, tL + 6, y + textOffsetY, 'F1', fontSize, 0.15, 0.17, 0.15, 'left');
+      drawText(r.name, c1 + 6, y + textOffsetY, 'F1', fontSize, 0.08, 0.10, 0.08, 'left');
+      drawText(r.qty, c2 + 6, y + textOffsetY, 'F1', fontSize, 0.08, 0.10, 0.08, 'left');
+      drawText(r.unit, c3 + 6, y + textOffsetY, 'F1', fontSize, 0.15, 0.17, 0.15, 'left');
+      drawText(r.rate, c4 + 6, y + textOffsetY, 'F1', fontSize, 0.08, 0.10, 0.08, 'left');
+      drawText(r.amount, c5 + 6, y + textOffsetY, 'F1', fontSize, 0.08, 0.10, 0.08, 'left');
+      return y + rowHeight;
+    }
+
+    function drawTotalsAndSignatory(startY, sub) {
+      let curY = startY;
+      // Full width divider under table
+      ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(curY + 12)} m ${tR.toFixed(2)} ${toPdfY(curY + 12)} l S`);
+      curY += 26;
+
+      // Bordered Totals Grid matching reference PDF (empty grid cols + label col + amount col)
+      const totColStart = tL + 148; // spans Item+Qty+Unit area into Rate & Amount
+      const totLabelEnd = c5 - 2;
+      const totValEnd = tableR - 58;
+      const totBoxRight = tL + 306; // Clean bordered totals table width
+      const rowH = 20;
+
+      // Draw 3-row bordered grid matching reference Page 2
+      const gCols = [tL, tL + 50, tL + 100, tL + 148, tL + 258, tL + 306];
+      const totRows = [
+        { label: 'Subtotal (Items)', val: `Rs ${formatMoney(sub)}`, bold: false, bg: true },
+        { label: 'Tempo Hire / Delivery', val: `Rs ${formatMoney(tempoHire || 0)}`, bold: true, bg: false },
+        { label: 'TOTAL DUE', val: `Rs ${formatMoney(grandTotal)}`, bold: true, bg: true }
+      ];
+
+      totRows.forEach(tr => {
+        if (tr.bg) {
+          ops.push(`0.96 0.96 0.94 rg ${tL} ${toPdfY(curY + rowH)} ${(gCols[5] - tL).toFixed(2)} ${rowH} re f`);
+        }
+        ops.push(`0.82 0.83 0.80 RG 0.6 w ${tL} ${toPdfY(curY + rowH)} ${(gCols[5] - tL).toFixed(2)} ${rowH} re S`);
+        for (let i = 1; i < gCols.length - 1; i++) {
+          ops.push(`${gCols[i].toFixed(2)} ${toPdfY(curY)} m ${gCols[i].toFixed(2)} ${toPdfY(curY + rowH)} l S`);
+        }
+        const f = tr.bold ? 'F2' : 'F1';
+        drawText(tr.label, gCols[3] + 6, curY + 13.5, f, 8.8, 0.08, 0.10, 0.08, 'left');
+        drawText(tr.val, gCols[4] + 6, curY + 13.5, f, 8.8, 0.08, 0.10, 0.08, 'left');
+        curY += rowH;
+      });
+
+      // Amount in words
+      curY += 24;
+      const prefix = 'Amount in words: ';
+      drawText(prefix, tL, curY, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+      const prefixW = approxPdfTextWidth(prefix, 10, true);
+      drawText(numberToIndianWords(grandTotal), tL + prefixW, curY, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+
+      // Divider
+      ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(curY + 10)} m ${tR.toFixed(2)} ${toPdfY(curY + 10)} l S`);
+
+      // Signatory
+      const sigY = curY + 28;
+      drawText('For ', tL, sigY, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+      drawText(COMPANY_INFO.name, tL + approxPdfTextWidth('For ', 10, false), sigY, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+      drawText('Authorised Signatory: ______________________', tL, sigY + 22, 'F1', 10, 0.08, 0.10, 0.08, 'left');
+    }
+
+    return { drawText, drawTableHeader, drawTableRow, drawTotalsAndSignatory };
   }
-
-  const ops = [];
-
-  function drawText(text, x, topY, font, size, r, g, b, align) {
-    const safe = cleanPdfString(text);
-    let drawX = x;
-    const w = approxPdfTextWidth(safe, size, font === 'F2');
-    if (align === 'center') drawX = x - w / 2;
-    else if (align === 'right') drawX = x - w;
-    ops.push(`BT /${font} ${size} Tf ${r} ${g} ${b} rg 1 0 0 1 ${drawX.toFixed(2)} ${toPdfY(topY)} Tm (${safe}) Tj ET`);
-  }
-
-  // Pure white page background
-  ops.push(`1 1 1 rg 0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)} re f`);
-
-  // 1. Top subtle INVOICE label
-  drawText('INVOICE', tL, 38, 'F1', 7.5, 0.55, 0.60, 0.65, 'left');
-
-  // 2. Company Name Heading (replacing large INVOICE heading)
-  drawText(COMPANY_INFO.name, tL, 62, 'F2', 20, 0.06, 0.09, 0.16, 'left');
-
-  // 3. Tagline & Business Details Block
-  drawText(COMPANY_INFO.tagline, tL, 78, 'F1', 9.5, 0.28, 0.33, 0.40, 'left');
-  drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 91, 'F1', 9, 0.28, 0.33, 0.40, 'left');
-  drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 104, 'F2', 9, 0.12, 0.16, 0.23, 'left');
-
-  // Divider Line 1
-  ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(114)} m ${tR.toFixed(2)} ${toPdfY(114)} l S`);
-
-  // 4. Metadata Block
-  drawText(`Invoice No.: ${invoiceNo || '—'}`, tL, 127, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-  drawText(`Invoice Date: ${dateStr}`, tL, 140, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-  drawText(`Bill To (M/s): ${customerName || '—'}`, tL, 153, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-
-  // Divider Line 2
-  ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(161)} m ${tR.toFixed(2)} ${toPdfY(161)} l S`);
-
-  // 5. Table Header
-  let curY = 169;
-  const thH = 20;
-
-  // Header fill & border
-  ops.push(`0.97 0.98 0.99 rg ${tL} ${toPdfY(curY + thH)} ${tW.toFixed(2)} ${thH} re f`);
-  ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(curY + thH)} ${tW.toFixed(2)} ${thH} re S`);
-
-  // Vertical column dividers
-  [c1, c2, c3, c4, c5].forEach(x => {
-    ops.push(`${x.toFixed(2)} ${toPdfY(curY)} m ${x.toFixed(2)} ${toPdfY(curY + thH)} l S`);
-  });
-
-  drawText('#', (tL + c1) / 2, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'center');
-  drawText('Item', c1 + 6, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'left');
-  drawText('Qty', c3 - 6, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'right');
-  drawText('Unit', (c3 + c4) / 2, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'center');
-  drawText('Rate (Rs)', c5 - 6, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'right');
-  drawText('Amount (Rs)', tR - 6, curY + 13, 'F2', 8.5, 0.28, 0.33, 0.40, 'right');
-
-  curY += thH;
-
-  // 6. Draw Table Rows
-  formattedRows.forEach(r => {
-    ops.push(`0.88 0.90 0.93 RG 0.5 w ${tL} ${toPdfY(curY + rowHeight)} ${tW.toFixed(2)} ${rowHeight} re S`);
-    [c1, c2, c3, c4, c5].forEach(x => {
-      ops.push(`${x.toFixed(2)} ${toPdfY(curY)} m ${x.toFixed(2)} ${toPdfY(curY + rowHeight)} l S`);
-    });
-
-    const textOffsetY = rowHeight * 0.72;
-    drawText(r.no, (tL + c1) / 2, curY + textOffsetY, 'F1', fontSize, 0.40, 0.45, 0.50, 'center');
-    drawText(r.name, c1 + 6, curY + textOffsetY, 'F1', nameFontSize, 0.06, 0.09, 0.16, 'left');
-    drawText(r.qty, c3 - 6, curY + textOffsetY, 'F1', fontSize, 0.06, 0.09, 0.16, 'right');
-    drawText(r.unit, (c3 + c4) / 2, curY + textOffsetY, 'F1', fontSize - 0.5, 0.30, 0.35, 0.40, 'center');
-    drawText(r.rate, c5 - 6, curY + textOffsetY, 'F1', fontSize, 0.06, 0.09, 0.16, 'right');
-    drawText(r.amount, tR - 6, curY + textOffsetY, 'F2', fontSize, 0.06, 0.09, 0.16, 'right');
-
-    curY += rowHeight;
-  });
-
-  // Divider line under table
-  ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(curY + 7)} m ${tR.toFixed(2)} ${toPdfY(curY + 7)} l S`);
-
-  // 7. Totals Box (Right Aligned Table)
-  const boxW = 200;
-  const boxL = tR - boxW;
-  let totY = curY + 12;
 
   let sub = 0;
   itemsList.forEach(it => { const a = parseFloat(it.amount); if (!isNaN(a)) sub += a; });
 
-  // Subtotal
-  drawText('Subtotal (Items)', boxL + 4, totY + 10, 'F2', 9, 0.20, 0.25, 0.30, 'left');
-  drawText(`Rs ${formatMoney(sub)}`, tR - 4, totY + 10, 'F2', 9, 0.06, 0.09, 0.16, 'right');
+  const pagesOps = [];
 
-  totY += 15;
-  ops.push(`0.92 0.94 0.96 RG 0.5 w ${boxL} ${toPdfY(totY)} m ${tR.toFixed(2)} ${toPdfY(totY)} l S`);
+  function startPage() {
+    const ops = [];
+    ops.push(`1 1 1 rg 0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)} re f`);
+    const h = createDrawHelpers(ops);
+    h.drawText('INVOICE', tL, 26, 'F1', 7, 0.45, 0.47, 0.45, 'left');
+    return { ops, ...h };
+  }
 
-  // Tempo Hire
-  drawText('Tempo Hire / Delivery', boxL + 4, totY + 10, 'F2', 9, 0.20, 0.25, 0.30, 'left');
-  drawText(`Rs ${formatMoney(tempoHire || 0)}`, tR - 4, totY + 10, 'F2', 9, 0.06, 0.09, 0.16, 'right');
+  function drawFullHeader(p) {
+    // Large serif INVOICE heading matching reference PDF
+    p.drawText('INVOICE', tL, 76, 'F3', 28, 0.10, 0.12, 0.10, 'left');
 
-  totY += 15;
-  // TOTAL DUE Box
-  ops.push(`0.97 0.98 0.99 rg ${boxL} ${toPdfY(totY + 18)} ${boxW.toFixed(2)} 18 re f`);
-  ops.push(`0.80 0.83 0.88 RG 0.8 w ${boxL} ${toPdfY(totY + 18)} ${boxW.toFixed(2)} 18 re S`);
+    // Company Name (bold) + Tagline (regular) on same line
+    const compName = `${COMPANY_INFO.name} `;
+    p.drawText(compName, tL, 98, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    const compW = approxPdfTextWidth(compName, 10, true);
+    p.drawText(COMPANY_INFO.tagline, tL + compW, 98, 'F1', 10, 0.15, 0.17, 0.15, 'left');
 
-  drawText('TOTAL DUE', boxL + 6, totY + 13, 'F2', 10, 0.06, 0.09, 0.16, 'left');
-  drawText(`Rs ${formatMoney(grandTotal)}`, tR - 6, totY + 13, 'F2', 10.5, 0.06, 0.09, 0.16, 'right');
+    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 113, 'F1', 9.5, 0.15, 0.17, 0.15, 'left');
+    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 134, 'F1', 9.5, 0.08, 0.10, 0.08, 'left');
 
-  // 8. Amount in words
-  const wordY = totY + 28;
-  drawText(`Amount in words: ${numberToIndianWords(grandTotal)}`, tL, wordY, 'F2', 9, 0.06, 0.09, 0.16, 'left');
+    // Divider 1
+    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(144)} m ${tR.toFixed(2)} ${toPdfY(144)} l S`);
 
-  ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(wordY + 8)} m ${tR.toFixed(2)} ${toPdfY(wordY + 8)} l S`);
+    // Metadata
+    const invLbl = 'Invoice No.: ';
+    p.drawText(invLbl, tL, 162, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(invoiceNo || '—', tL + approxPdfTextWidth(invLbl, 10, true), 162, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
-  // 9. Signatory Section
-  const sigY = wordY + 22;
-  drawText(`For ${COMPANY_INFO.name}`, tL, sigY, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
-  drawText('Authorised Signatory: ______________________', tL, sigY + 14, 'F1', 8.5, 0.25, 0.30, 0.35, 'left');
+    const dtLbl = 'Invoice Date: ';
+    p.drawText(dtLbl, tL, 182, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(dateStr, tL + approxPdfTextWidth(dtLbl, 10, true), 182, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
-  // 10. Footer (strictly Single Page)
-  drawText('Page 1 of 1', tR, pageH - 24, 'F1', 7.5, 0.55, 0.60, 0.65, 'right');
+    const billLbl = 'Bill To (M/s): ';
+    p.drawText(billLbl, tL, 202, 'F2', 10, 0.08, 0.10, 0.08, 'left');
+    p.drawText(customerName || '—', tL + approxPdfTextWidth(billLbl, 10, true), 202, 'F1', 10, 0.08, 0.10, 0.08, 'left');
 
-  // Assemble SINGLE-PAGE PDF Document
-  const stream = ops.join('\n');
+    // Divider 2
+    p.ops.push(`0.65 0.67 0.65 RG 0.7 w ${tL} ${toPdfY(214)} m ${tR.toFixed(2)} ${toPdfY(214)} l S`);
+
+    return 228;
+  }
+
+  if (singlePage) {
+    // Single-Page Adjusted Mode: fit all items + totals + signatory on 1 page
+    const p = startPage();
+    let curY = drawFullHeader(p);
+    const count = formattedRows.length;
+    let rowHeight = 20;
+    let fontSize = 9;
+
+    const availableForTable = pageH - curY - 195; // Reserve space for totals, words, signatory, footer
+    const neededHeader = 22;
+    if (neededHeader + count * rowHeight > availableForTable) {
+      rowHeight = Math.max(10.5, (availableForTable - neededHeader) / count);
+      fontSize = rowHeight < 13 ? 7 : rowHeight < 16 ? 8 : 8.5;
+    }
+
+    curY = p.drawTableHeader(curY, 20, fontSize);
+    formattedRows.forEach(r => {
+      curY = p.drawTableRow(r, curY, rowHeight, fontSize);
+    });
+    p.drawTotalsAndSignatory(curY, sub);
+    pagesOps.push(p);
+  } else {
+    // Default Reference Mode: 24 items on Page 1 (and up to 24 per page)
+    const ITEMS_PER_PAGE = 24;
+    const rowHeight = 21.5;
+    const fontSize = 9.2;
+
+    for (let startIdx = 0; startIdx < formattedRows.length; startIdx += ITEMS_PER_PAGE) {
+      const chunk = formattedRows.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+      const p = startPage();
+      let curY = startIdx === 0 ? drawFullHeader(p) : 48;
+
+      curY = p.drawTableHeader(curY, 22, 9);
+      chunk.forEach(r => {
+        curY = p.drawTableRow(r, curY, rowHeight, fontSize);
+      });
+
+      const isLastChunk = startIdx + ITEMS_PER_PAGE >= formattedRows.length;
+      if (isLastChunk) {
+        if (curY + 175 <= pageH - 36) {
+          p.drawTotalsAndSignatory(curY, sub);
+          pagesOps.push(p);
+        } else {
+          pagesOps.push(p);
+          const pTot = startPage();
+          pTot.drawTotalsAndSignatory(48, sub);
+          pagesOps.push(pTot);
+        }
+      } else {
+        pagesOps.push(p);
+      }
+    }
+  }
+
+  // Add Page X of Y footer to every page
+  const totalPages = pagesOps.length;
+  pagesOps.forEach((p, idx) => {
+    p.drawText(`Page ${idx + 1} of ${totalPages}`, tR, pageH - 22, 'F1', 7.5, 0.45, 0.47, 0.45, 'right');
+  });
+
+  // Assemble Multi-Page PDF Document
   const objects = [];
+  const pageObjIds = [];
+  const firstPageObjId = 6; // 1=Catalog, 2=Pages, 3=F1, 4=F2, 5=F3
+
+  pagesOps.forEach((_, i) => {
+    pageObjIds.push(firstPageObjId + i * 2);
+  });
+
   objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-  objects.push('2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n');
-  objects.push(`3 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Contents 6 0 R >>\nendobj\n`);
-  objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
-  objects.push('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
-  objects.push(`6 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`);
+  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${totalPages} >>\nendobj\n`);
+  objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+  objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+  objects.push('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman /Encoding /WinAnsiEncoding >>\nendobj\n');
+
+  pagesOps.forEach((p, i) => {
+    const pageId = firstPageObjId + i * 2;
+    const contentId = pageId + 1;
+    const stream = p.ops.join('\n');
+    objects.push(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Contents ${contentId} 0 R >>\nendobj\n`);
+    objects.push(`${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`);
+  });
 
   let pdf = '%PDF-1.4\n';
   const offsets = [0];

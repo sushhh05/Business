@@ -583,7 +583,7 @@ export default function App() {
             onNewBlankBill={handleNewBlankBill}
             onLoadSampleBill={handleLoadSampleBill}
             onLoadFruitSampleBill={handleLoadFruitSampleBill}
-            onOpenExportModal={() => handleOpenExportModal(billData)}
+            onOpenExportModal={(isSinglePage) => handleOpenExportModal({ ...billData, singlePage: !!isSinglePage })}
             mobileTab={mobileTab}
             setMobileTab={(tab) => navigateTo('INVOICE', tab)}
             showToast={showToast}

@@ -32,6 +32,7 @@ export default function BillEntry({
   const [searchQuery, setSearchQuery] = useState('');
   const [filterMode, setFilterMode] = useState('ALL');
   const [showAllInPreview, setShowAllInPreview] = useState(false);
+  const [singlePageInvoice, setSinglePageInvoice] = useState(false);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
   const [activeFocusedRow, setActiveFocusedRow] = useState(null);
   const rowRefs = useRef({});
@@ -286,7 +287,8 @@ export default function BillEntry({
       customerName,
       date,
       record: currentRec,
-      catalog
+      catalog,
+      singlePage: singlePageInvoice
     }, showToast);
   }
 
@@ -860,10 +862,19 @@ export default function BillEntry({
 
           {/* Action Toolbar */}
           <div className="no-print bg-white rounded-xl shadow-xs border border-slate-200 p-2.5 mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2.5">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-700 bg-slate-100 px-2 py-0.5 rounded">
-                Single-Page Invoice
+                {singlePageInvoice ? 'Single Page' : '24 Items / Page'}
               </span>
+              <label className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700 cursor-pointer select-none" title="Tick to adjust entire invoice onto 1 single page; unticked uses the default 24 items/page format">
+                <input
+                  type="checkbox"
+                  checked={singlePageInvoice}
+                  onChange={e => setSinglePageInvoice(e.target.checked)}
+                  className="rounded text-slate-900 focus:ring-slate-900"
+                />
+                <span>Single Page Invoice</span>
+              </label>
               <label className="inline-flex items-center gap-1 text-xs font-medium text-slate-600 cursor-pointer select-none">
                 <input
                   type="checkbox"
@@ -880,14 +891,14 @@ export default function BillEntry({
                 type="button"
                 onClick={handleSendWhatsApp}
                 className="px-2.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
-                title="Send Single-Page Invoice via WhatsApp"
+                title="Send Invoice Image via WhatsApp"
               >
                 <span>📲</span>
                 <span>WhatsApp</span>
               </button>
               <button
                 type="button"
-                onClick={onOpenExportModal}
+                onClick={() => onOpenExportModal && onOpenExportModal(singlePageInvoice)}
                 className="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition flex items-center gap-1 shadow-xs cursor-pointer"
               >
                 <span>📄</span>
@@ -915,19 +926,20 @@ export default function BillEntry({
                 INVOICE
               </div>
 
-              {/* Title & Header Block */}
+              {/* Title & Header Block matching reference PDF */}
               <div className="mb-3">
-                <h1 className="serif-title text-2xl font-bold tracking-tight text-slate-950 mb-1">
-                  {COMPANY_INFO.name}
+                <h1 className="serif-title text-2xl sm:text-[26px] font-normal tracking-wide text-slate-900 mb-1.5">
+                  INVOICE
                 </h1>
-                <div className="text-[11.5px] text-slate-800 leading-snug space-y-0.5">
-                  <p className="text-slate-600 font-medium">
-                    {COMPANY_INFO.tagline}
+                <div className="text-[11px] text-slate-800 leading-snug space-y-0.5">
+                  <p>
+                    <strong className="font-bold text-slate-950">{COMPANY_INFO.name}</strong>{' '}
+                    <span className="text-slate-700">{COMPANY_INFO.tagline}</span>
                   </p>
-                  <p className="text-slate-600">
+                  <p className="text-slate-700">
                     {COMPANY_INFO.address} Phone: {COMPANY_INFO.phone}
                   </p>
-                  <p className="text-slate-800 font-medium">
+                  <p className="text-slate-800 pt-0.5">
                     Proprietor: {COMPANY_INFO.proprietor}
                   </p>
                 </div>
