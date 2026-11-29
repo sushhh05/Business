@@ -1,4 +1,4 @@
-import React, { useState, useRef } from 'react';
+import React, { useState, useRef, useEffect } from 'react';
 import {
   formatDateDisplay,
   formatDateLong,
@@ -13,6 +13,7 @@ import {
 } from '../utils/storage';
 import { shareInvoiceAsImage, shareInvoicePdfOnWhatsApp } from '../utils/whatsappImageShare';
 import { ScanSlipModal } from './ScanSlipModal';
+import { parseVoiceTranscript, parseVoiceWithAI } from '../utils/voiceParser';
 
 export default function BillEntry({
   catalog,
@@ -35,7 +36,24 @@ export default function BillEntry({
   const [singlePageInvoice, setSinglePageInvoice] = useState(false);
   const [isScanModalOpen, setIsScanModalOpen] = useState(false);
   const [activeFocusedRow, setActiveFocusedRow] = useState(null);
+  const [isVoiceBarOpen, setIsVoiceBarOpen] = useState(false);
+  const [isRecordingAI, setIsRecordingAI] = useState(false);
+  const [isParsingVoiceAI, setIsParsingVoiceAI] = useState(false);
+  const [voiceTranscript, setVoiceTranscript] = useState('');
+  const [voiceStatusMsg, setVoiceStatusMsg] = useState('');
   const rowRefs = useRef({});
+  const mediaRecorderRef = useRef(null);
+  const audioChunksRef = useRef([]);
+
+  useEffect(() => {
+    return () => {
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch (_) {}
+    };
+  }, []);
 
   const isFruit = billData.billCategory === 'FRUITS';
   const { invoiceNo, customerName, date, paymentStatus, tempoHire, items = {} } = billData;
@@ -318,6 +336,187 @@ export default function BillEntry({
     }, showToast);
   }
 
+  // Directly apply parsed voice data into the live bill rows
+  function applyParsedVoiceResult(parsed) {
+    if (!parsed) return;
+
+    if (parsed.command === 'CLEAR_ALL') {
+      handleClearAll();
+      setVoiceStatusMsg('🧹 Cleared all quantities');
+      return;
+    }
+    if (parsed.command === 'PREVIEW') {
+      setMobileTab('PREVIEW');
+      setVoiceStatusMsg('👁️ Switched to Invoice Preview');
+      return;
+    }
+
+    const updatedSummary = [];
+    let lastItemId = null;
+
+    setBillData(prev => {
+      const targetCustomer = parsed.customer || prev.customerName;
+      const customerChanged = Boolean(parsed.customer && parsed.customer !== prev.customerName);
+      const custRates = getCustomerLastRates(targetCustomer, records);
+      const nextItems = { ...(prev.items || {}) };
+
+      // If customer changed via voice, update rates on existing items that don't have manual rates
+      if (customerChanged) {
+        Object.keys(nextItems).forEach(id => {
+          const cur = nextItems[id];
+          if (!cur || !isItemOrdered(cur)) return;
+          const vegObj = catalog.find(v => v.id === id);
+          if (!vegObj) return;
+          const mode = cur.mode || vegObj.mode || 'per_kg';
+          const unit = cur.unit || vegObj.unit || 'kg';
+          if (mode !== 'lump_sum' && mode !== 'free') {
+            const pastRate = custRates[id]?.rate || '';
+            const amt = computeRowAmount(cur.weight, pastRate, cur.amount, mode, unit);
+            nextItems[id] = { ...cur, rate: pastRate, amount: amt };
+          }
+        });
+        updatedSummary.push(`🏪 ${targetCustomer}`);
+      }
+
+      if (Array.isArray(parsed.items)) {
+        parsed.items.forEach(vi => {
+          const veg = vi.matchedItem;
+          if (!veg) return;
+          const mode = vi.unit === '100 pcs' ? 'per_100' : (veg.mode || 'per_kg');
+          const existing = nextItems[veg.id] || {};
+          const spokenRate = vi.rate !== undefined && vi.rate !== null && String(vi.rate).trim() !== '' ? String(vi.rate) : '';
+          const rateToUse = spokenRate || existing.rate || custRates[veg.id]?.rate || '';
+          const amt = computeRowAmount(vi.quantity, rateToUse, '', mode, vi.unit);
+
+          nextItems[veg.id] = {
+            weight: String(vi.quantity),
+            rate: rateToUse,
+            amount: amt,
+            mode,
+            unit: vi.unit
+          };
+          lastItemId = veg.id;
+          updatedSummary.push(`${veg.name}: ${vi.quantity} ${vi.unit}${rateToUse ? ` @ ₹${rateToUse}` : ''}`);
+        });
+      }
+
+      const nextTempo = parsed.tempoHire !== null && parsed.tempoHire !== undefined
+        ? String(parsed.tempoHire)
+        : prev.tempoHire;
+
+      if (parsed.tempoHire !== null && parsed.tempoHire !== undefined) {
+        updatedSummary.push(`🚚 Tempo ₹${parsed.tempoHire}`);
+      }
+
+      return {
+        ...prev,
+        customerName: targetCustomer,
+        tempoHire: nextTempo,
+        items: nextItems
+      };
+    });
+
+    if (lastItemId) {
+      setActiveFocusedRow(lastItemId);
+      setTimeout(() => {
+        const el = rowRefs.current[`${lastItemId}-qty`];
+        if (el) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      }, 80);
+    }
+
+    if (updatedSummary.length > 0) {
+      const msg = `✅ Filled: ${updatedSummary.join(' • ')}`;
+      setVoiceStatusMsg(msg);
+      showToast(msg);
+    } else {
+      setVoiceStatusMsg('⚠️ Could not match an item or restaurant. Try e.g. "Kobi 4 kilo 24 rate"');
+    }
+  }
+
+  async function toggleAIRecording() {
+    if (isRecordingAI) {
+      try {
+        if (mediaRecorderRef.current && mediaRecorderRef.current.state !== 'inactive') {
+          mediaRecorderRef.current.stop();
+        }
+      } catch (_) {}
+      setIsRecordingAI(false);
+      return;
+    }
+
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      showToast('⚠️ Microphone recording not supported on this browser.');
+      return;
+    }
+
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported('audio/webm')
+        ? 'audio/webm'
+        : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+
+      const recorder = mimeType ? new MediaRecorder(stream, { mimeType }) : new MediaRecorder(stream);
+      audioChunksRef.current = [];
+
+      recorder.ondataavailable = e => {
+        if (e.data && e.data.size > 0) audioChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach(t => t.stop());
+        const blob = new Blob(audioChunksRef.current, { type: recorder.mimeType || 'audio/webm' });
+        if (blob.size < 500) {
+          setVoiceStatusMsg('⚠️ Recording too short. Please speak clearly.');
+          return;
+        }
+
+        setIsParsingVoiceAI(true);
+        setVoiceStatusMsg('🤖 Transcribing & matching with Groq / Gemini AI...');
+
+        try {
+          const base64Audio = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => {
+              const res = String(reader.result || '');
+              resolve(res.split(',')[1] || '');
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(blob);
+          });
+
+          const parsed = await parseVoiceWithAI({
+            base64Audio,
+            mimeType: recorder.mimeType || 'audio/webm',
+            catalog,
+            customers: restaurantsList
+          });
+
+          if (parsed.transcript) {
+            setVoiceTranscript(prev => (prev ? `${prev}, ${parsed.transcript}` : parsed.transcript));
+          }
+          applyParsedVoiceResult(parsed);
+          if (parsed.provider) {
+            setVoiceStatusMsg(prev => `${prev} (${parsed.provider})`);
+          }
+        } catch (err) {
+          console.error('AI voice parse failed:', err);
+          showToast(`❌ ${err.message}`);
+          setVoiceStatusMsg(`❌ ${err.message}`);
+        } finally {
+          setIsParsingVoiceAI(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setIsRecordingAI(true);
+      setVoiceStatusMsg('🔴 Recording for AI (Groq/Gemini)... Speak order & tap Stop');
+    } catch (err) {
+      console.error('Mic access error:', err);
+      showToast('❌ Could not access microphone. Allow mic permission in browser.');
+    }
+  }
+
   // Ordered items for single-page invoice
   const orderedList = catalog.filter(v => isItemOrdered(items[v.id]));
   const previewList = showAllInPreview ? catalog : orderedList;
@@ -400,7 +599,7 @@ export default function BillEntry({
                 <span>📋</span>
                 <span>Invoice &amp; Customer Information</span>
               </h2>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenAddVegetable && onOpenAddVegetable(isFruit ? 'Fruit' : 'Vegetable', searchQuery.trim())}
@@ -409,6 +608,19 @@ export default function BillEntry({
                 >
                   <span className="text-emerald-600 font-extrabold text-sm">➕</span>
                   <span>Add Product</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setIsVoiceBarOpen(v => !v)}
+                  className={`text-xs font-bold px-3 py-1.5 rounded-lg border shadow-xs transition flex items-center gap-1.5 cursor-pointer ${
+                    isVoiceBarOpen || isRecordingAI
+                      ? 'bg-slate-900 hover:bg-slate-800 text-white border-slate-900'
+                      : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-300'
+                  }`}
+                  title="Fill restaurant, quantities, rates & tempo directly by voice"
+                >
+                  <span className="text-sm">🎙️</span>
+                  <span>{isRecordingAI ? 'Recording...' : 'Voice Bill'}</span>
                 </button>
                 <button
                   type="button"
@@ -601,6 +813,88 @@ export default function BillEntry({
               </button>
             </div>
           </div>
+
+          {/* Live Voice Control Bar (Fills directly into live bill rows) */}
+          {isVoiceBarOpen && (
+            <div className="bg-white text-slate-900 rounded-xl p-3.5 shadow-xs border border-slate-200 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-lg">🎙️</span>
+                  <div>
+                    <h4 className="font-bold text-xs sm:text-sm text-slate-800 leading-tight">Voice Billing (Direct Row Fill)</h4>
+                    <p className="text-[11px] text-slate-500">
+                      Say e.g. &quot;Sai Darshan, Kobi 4 kilo 24 rate, Palak 5 juddi, Tempo 100&quot;
+                    </p>
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={toggleAIRecording}
+                    disabled={isParsingVoiceAI}
+                    className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 shadow-xs cursor-pointer ${
+                      isRecordingAI
+                        ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse'
+                        : 'bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white'
+                    }`}
+                    title="Start recording voice order or Stop to fill bill"
+                  >
+                    <span>{isParsingVoiceAI ? '⏳' : (isRecordingAI ? '⏹️' : '🎙️')}</span>
+                    <span>{isParsingVoiceAI ? 'Parsing...' : (isRecordingAI ? 'Stop' : 'Start')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (isRecordingAI) toggleAIRecording();
+                      setIsVoiceBarOpen(false);
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 text-xs font-bold cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={voiceTranscript}
+                  onChange={e => setVoiceTranscript(e.target.value)}
+                  placeholder="Heard speech appears here (you can also type & tap Apply)..."
+                  className="flex-1 min-w-[200px] px-3 py-1.5 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-800 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (!voiceTranscript.trim()) return;
+                    const parsed = parseVoiceTranscript(voiceTranscript, catalog, restaurantsList);
+                    applyParsedVoiceResult(parsed);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold cursor-pointer"
+                >
+                  ⚡ Apply
+                </button>
+                {voiceTranscript && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setVoiceTranscript('');
+                      setVoiceStatusMsg('');
+                    }}
+                    className="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-rose-600 border border-slate-200 text-xs font-bold cursor-pointer"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              {voiceStatusMsg && (
+                <div className="text-[11.5px] font-semibold text-emerald-800 bg-emerald-50 px-2.5 py-1.5 rounded-lg border border-emerald-200">
+                  {voiceStatusMsg}
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Active Editing Product Sticky Header Banner */}
           {activeFocusedVeg && (

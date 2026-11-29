@@ -241,6 +241,126 @@ Return strictly valid JSON:
   res.status(500).json({ ok: false, error: 'Failed to extract items from image using Gemini Vision.' });
 });
 
+app.post('/api/parse-voice', async (req, res) => {
+  const { base64Audio, mimeType, transcript, customerNames = [] } = req.body || {};
+  if (!base64Audio && !transcript) {
+    return res.status(400).json({ ok: false, error: 'Missing base64Audio or transcript' });
+  }
+
+  function readEnvVar(name) {
+    let val = process.env[name];
+    if (!val && fs.existsSync('.env')) {
+      const envContent = fs.readFileSync('.env', 'utf8');
+      const m = envContent.match(new RegExp(`${name}=([^\\r\\n]+)`));
+      if (m) val = m[1].trim();
+    }
+    return val;
+  }
+
+  const groqKey = readEnvVar('GROQ_API_KEY');
+  const geminiKey = readEnvVar('GEMINI_API_KEY');
+
+  const prompt = `You are an expert Indian wholesale vegetable & fruit market billing assistant in Mumbai (Byculla / Dadar Market).
+Extract the restaurant/customer name, tempo hire/delivery charge, and all ordered items (with quantity, unit, and rate if spoken) from the user's spoken order.
+Known customers include: ${(customerNames || []).slice(0, 25).join(', ')}.
+Rules:
+- Support English, Hindi, Marathi, and Hinglish (e.g., kobi, bhendi, kanda, batata, tamatar, kotmir, palak, juddi, bundle, pkt, aadha=0.5, dedh=1.5, dhai=2.5).
+- If quantity is spoken in grams (e.g. "500 gram", "500", "250gm"), keep quantity as 0.5 or 0.25 with unit "kg" (except Lemon/pieces).
+- Only include "rate" if a rate/price per unit was explicitly spoken; otherwise leave rate as "".
+Return strictly valid JSON:
+{
+  "transcript": "clean transcription of what was spoken",
+  "customer": "MATCHED CUSTOMER NAME OR EMPTY STRING",
+  "tempoHire": "",
+  "items": [
+    { "rawName": "kobi", "quantity": 4, "unit": "kg", "rate": "24" }
+  ]
+}`;
+
+  if (groqKey) {
+    try {
+      let spokenText = transcript || '';
+      if (base64Audio && !spokenText) {
+        const ext = (mimeType || '').includes('mp4') ? 'm4a' : (mimeType || '').includes('ogg') ? 'ogg' : 'webm';
+        const audioBuffer = Buffer.from(base64Audio, 'base64');
+        const form = new FormData();
+        form.append('file', new Blob([audioBuffer], { type: mimeType || 'audio/webm' }), `voice.${ext}`);
+        form.append('model', 'whisper-large-v3-turbo');
+        form.append('prompt', 'Mumbai vegetable and fruit market order: Kobi, Bhendi, Tomato, Palak, Kothimbir, Sai Darshan, Bhagat Tarachand, Surya, Tempo.');
+
+        const whisperRes = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${groqKey}` },
+          body: form
+        });
+        if (!whisperRes.ok) throw new Error(`Groq Whisper ${whisperRes.status}`);
+        const wData = await whisperRes.json();
+        spokenText = (wData.text || '').trim();
+      }
+
+      if (!spokenText) throw new Error('No speech detected');
+
+      const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'llama-3.3-70b-versatile',
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: prompt },
+            { role: 'user', content: `Spoken order: "${spokenText}"` }
+          ]
+        })
+      });
+
+      if (!chatRes.ok) throw new Error(`Groq LLM ${chatRes.status}`);
+      const cData = await chatRes.json();
+      const parsed = JSON.parse(cData.choices?.[0]?.message?.content || '{}');
+      if (!parsed.transcript) parsed.transcript = spokenText;
+      return res.json({ ok: true, data: parsed, provider: 'groq (whisper-large-v3-turbo + llama-3.3-70b)' });
+    } catch (e) {
+      console.warn('[server /api/parse-voice] Groq failed, falling back to Gemini:', e.message);
+    }
+  }
+
+  if (geminiKey) {
+    const parts = [{ text: prompt }];
+    if (base64Audio) {
+      parts.push({ inlineData: { mimeType: mimeType || 'audio/webm', data: base64Audio } });
+    } else {
+      parts.push({ text: `Spoken order: "${transcript}"` });
+    }
+
+    const models = ['gemini-3.1-flash-lite', 'gemini-flash-lite-latest', 'gemini-3.5-flash'];
+    for (const m of models) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${m}:generateContent?key=${encodeURIComponent(geminiKey)}`;
+        const resp = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts }],
+            generationConfig: { responseMimeType: 'application/json', temperature: 0.1 }
+          })
+        });
+        if (resp.status === 200) {
+          const data = await resp.json();
+          const text = data.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+          const clean = text.replace(/^```[a-z]*\s*/i, '').replace(/```\s*$/i, '').trim();
+          const parsed = JSON.parse(clean);
+          if (!parsed.transcript && transcript) parsed.transcript = transcript;
+          return res.json({ ok: true, data: parsed, provider: `gemini (${m})` });
+        }
+      } catch (e) {
+        console.warn(`[server /api/parse-voice] Model ${m} error:`, e.message);
+      }
+    }
+  }
+
+  res.status(500).json({ ok: false, error: 'Failed to parse voice order. Add GROQ_API_KEY or GEMINI_API_KEY to .env.' });
+});
+
 app.get('/api/health', (_, res) => res.json({ ok: true, service: 'Biroba Sheets Sync' }));
 
 app.listen(3001, () => {
