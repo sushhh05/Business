@@ -21,7 +21,7 @@ export const DEFAULT_CATALOG = [
   { id: 'v29', name: 'Salad Patta (Lettuce)', mode: 'per_kg', unit: 'kg', defaultRate: '130', category: 'VEGETABLES' },
   { id: 'v41', name: 'Celery', mode: 'per_kg', unit: 'kg', defaultRate: '60', category: 'VEGETABLES' },
   { id: 'v42', name: 'Kadi Patta (Curry Leaves)', mode: 'free', unit: 'bundle', unitOptions: ['bundle', 'kg'], defaultRate: '', category: 'VEGETABLES' },
-  { id: 'v16', name: 'Hara Kanda (Spring Onion)', mode: 'per_kg', unit: 'kg', defaultRate: '60', category: 'VEGETABLES' },
+  { id: 'v16', name: 'Hara Kanda (Spring Onion)', mode: 'per_kg', unit: 'bundle', unitOptions: ['bundle', 'kg'], defaultRate: '60', category: 'VEGETABLES' },
   { id: 'v43', name: 'Tondali', mode: 'per_kg', unit: 'kg', defaultRate: '40', category: 'VEGETABLES' },
   { id: 'v18', name: 'Capsicum', mode: 'per_kg', unit: 'kg', defaultRate: '56', category: 'VEGETABLES' },
   { id: 'v35', name: 'Potato (Aloo)', mode: 'per_kg', unit: 'kg', defaultRate: '25', category: 'VEGETABLES' },
