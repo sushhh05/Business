@@ -377,7 +377,7 @@ export default function SheetView({
 
       {/* Spreadsheet Table */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto max-h-[64vh] overflow-y-auto">
+        <div className="overflow-x-auto lg:max-h-[64vh] lg:overflow-y-auto touch-auto">
           <table className="w-full text-left border-collapse text-xs sm:text-sm">
             <thead className="bg-slate-100 sticky top-0 z-10 border-b border-slate-200 text-xs font-bold text-slate-600 uppercase">
               <tr>

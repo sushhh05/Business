@@ -299,7 +299,7 @@ export default function BillEntry({
   return (
     <div className="space-y-4">
       {/* Mobile Tab Switcher */}
-      <div className="no-print lg:hidden bg-white p-1 rounded-xl border border-slate-200 shadow-xs flex items-center gap-1 sticky top-[56px] z-20">
+      <div className="no-print lg:hidden bg-white p-1 rounded-xl border border-slate-200 shadow-xs flex items-center gap-1 sticky top-1 z-20">
         <button
           type="button"
           onClick={() => setMobileTab('EDIT')}
@@ -479,7 +479,7 @@ export default function BillEntry({
                   <span>Scan Slip</span>
                 </button>
               </div>
-              <div className="flex items-center gap-1.5 flex-wrap max-h-24 overflow-y-auto p-1 bg-slate-50 rounded-lg border border-slate-200">
+              <div className="flex items-center gap-1.5 flex-wrap sm:max-h-24 sm:overflow-y-auto p-1 bg-slate-50 rounded-lg border border-slate-200">
                 {restaurantsList.map(r => (
                   <button
                     key={r}
@@ -578,7 +578,7 @@ export default function BillEntry({
 
           {/* Active Editing Product Sticky Header Banner */}
           {activeFocusedVeg && (
-            <div className="sticky top-14 sm:top-16 z-20 bg-slate-950 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm animate-in fade-in duration-150">
+            <div className="sticky top-[50px] sm:top-[68px] z-20 bg-slate-950 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-800 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm animate-in fade-in duration-150">
               <div className="flex items-center gap-2 min-w-0">
                 <span className="text-base sm:text-lg shrink-0">{isFruit ? '🍎' : '🥬'}</span>
                 <div className="min-w-0">
@@ -608,19 +608,19 @@ export default function BillEntry({
           )}
 
           {/* High-Speed Items Data Entry Table */}
-          <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[500px] sm:min-w-full text-left border-collapse">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+          <div className="bg-white border border-slate-200 rounded-xl shadow-xs">
+            <div className="overflow-x-auto touch-auto overscroll-y-auto">
+              <table className="w-full text-left border-collapse">
+                <thead className="bg-slate-50 border-b border-slate-200 text-[11px] sm:text-xs font-semibold text-slate-600 uppercase">
                   <tr>
                     <th className="hidden sm:table-cell py-2.5 px-2.5 w-10 text-center">#</th>
-                    <th className="sticky left-0 z-10 bg-slate-50 py-2.5 px-2.5 min-w-[135px] sm:min-w-[170px] border-r border-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
-                      {isFruit ? 'Fruit' : 'Item'} (Particulars)
+                    <th className="sm:sticky sm:left-0 sm:z-10 bg-slate-50 py-2 px-1.5 sm:py-2.5 sm:px-2.5 min-w-[96px] sm:min-w-[170px] border-r border-slate-200">
+                      {isFruit ? 'Fruit' : 'Item'}
                     </th>
-                    <th className="py-2.5 px-1.5 sm:px-2 w-16 sm:w-22 text-center">Unit</th>
-                    <th className="py-2.5 px-1.5 sm:px-2 w-24 sm:w-28 text-right">Qty</th>
-                    <th className="py-2.5 px-1.5 sm:px-2 w-20 sm:w-24 text-right">Rate (Rs)</th>
-                    <th className="py-2.5 px-2 sm:px-2.5 w-24 sm:w-28 text-right">Amount (Rs)</th>
+                    <th className="py-2 px-1 sm:py-2.5 sm:px-2 w-13 sm:w-22 text-center">Unit</th>
+                    <th className="py-2 px-1 sm:py-2.5 sm:px-2 w-[68px] sm:w-28 text-right">Qty</th>
+                    <th className="py-2 px-1 sm:py-2.5 sm:px-2 w-[60px] sm:w-24 text-right">Rate</th>
+                    <th className="py-2 px-1.5 sm:py-2.5 sm:px-2.5 w-[62px] sm:w-28 text-right">Amt</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 text-sm">
@@ -648,7 +648,7 @@ export default function BillEntry({
                       >
                         <td className="hidden sm:table-cell py-2 px-2.5 text-center text-xs text-slate-400 font-medium">{rIdx + 1}</td>
                         <td
-                          className={`sticky left-0 z-10 py-2 px-2 sm:px-2.5 text-slate-900 text-xs sm:text-sm border-r border-slate-200/90 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.1)] transition ${
+                          className={`sm:sticky sm:left-0 sm:z-10 py-2 px-1.5 sm:px-2.5 text-slate-900 text-xs sm:text-sm border-r border-slate-200/90 transition ${
                             isFocused
                               ? 'bg-amber-100/90 font-bold text-slate-950'
                               : (ordered ? 'bg-emerald-50 font-semibold' : 'bg-white')
@@ -694,7 +694,7 @@ export default function BillEntry({
                             onFocus={() => setActiveFocusedRow(veg.id)}
                             onChange={e => updateItem(veg.id, { weight: e.target.value })}
                             onKeyDown={e => handleKeyNavigation(e, veg.id, 'qty', rIdx)}
-                            className={`w-full min-w-[72px] sm:min-w-[84px] px-1.5 sm:px-2 py-1.5 rounded-lg border text-right text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-slate-900 transition ${
+                            className={`w-full min-w-[60px] sm:min-w-[84px] px-1 sm:px-2 py-1.5 rounded-lg border text-right text-sm font-bold focus:outline-none focus:ring-2 focus:ring-slate-900 transition ${
                               isFocused
                                 ? 'bg-white border-amber-500 ring-2 ring-amber-400 text-slate-950 shadow-xs'
                                 : (ordered
@@ -718,7 +718,7 @@ export default function BillEntry({
                             onFocus={() => setActiveFocusedRow(veg.id)}
                             onChange={e => updateItem(veg.id, { rate: e.target.value })}
                             onKeyDown={e => handleKeyNavigation(e, veg.id, 'rate', rIdx)}
-                            className={`w-full min-w-[62px] sm:min-w-[72px] px-1.5 sm:px-2 py-1.5 rounded-lg border text-right text-base sm:text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900 ${
+                            className={`w-full min-w-[54px] sm:min-w-[72px] px-1 sm:px-2 py-1.5 rounded-lg border text-right text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-slate-900 ${
                               st.mode === 'lump_sum' || st.mode === 'free'
                                 ? 'bg-slate-100 text-slate-400'
                                 : (isFocused
@@ -727,7 +727,7 @@ export default function BillEntry({
                             }`}
                           />
                         </td>
-                        <td className="py-1.5 px-1.5 sm:px-2.5">
+                        <td className="py-1.5 px-1 sm:px-2.5">
                           <input
                             ref={el => (rowRefs.current[`${veg.id}-amt`] = el)}
                             type="number"
@@ -749,7 +749,7 @@ export default function BillEntry({
                               }
                             }}
                             onKeyDown={e => handleKeyNavigation(e, veg.id, 'amt', rIdx)}
-                            className={`w-full min-w-[68px] sm:min-w-[80px] px-1.5 sm:px-2 py-1.5 rounded-lg border text-right text-base sm:text-sm font-bold focus:outline-none focus:ring-2 focus:ring-slate-900 ${
+                            className={`w-full min-w-[56px] sm:min-w-[80px] px-1 sm:px-2 py-1.5 rounded-lg border text-right text-sm font-bold focus:outline-none focus:ring-2 focus:ring-slate-900 ${
                               st.mode === 'free'
                                 ? 'bg-slate-100 text-slate-400'
                                 : (isFocused
