@@ -10,7 +10,9 @@ import {
 } from './storage';
 
 /**
- * Renders a pixel-perfect invoice matching the reference INVOICE format directly onto an HTML5 Canvas.
+ * Renders a pixel-perfect, clean modern corporate invoice directly onto an HTML5 Canvas
+ * matching the exact previous corporate layout (full-width table, centered # & Unit,
+ * right-aligned Qty/Rate/Amount, right-aligned Totals box, 3:4 portrait aspect ratio).
  *
  * @param {Object} rec - Invoice record data
  * @param {Array} catalog - Vegetable/fruit catalog
@@ -60,28 +62,27 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
   const tempo = parseFloat(tempoHire) || 0;
   const grandTotal = Math.round((subtotal + tempo) * 100) / 100;
 
-  // Geometry matching reference PDF
+  // Geometry
   const scale = 2; // 2x Retina resolution
   const W = 680;
-  const tL = 42;
-  const tR = W - 42;
-  const tableR = tL + 465; // Compact left-aligned table width matching reference PDF
-  const tW = tableR - tL;
+  const tL = 36;
+  const tR = W - 36;
+  const tW = tR - tL; // 608px
 
-  // Column boundaries (left-aligned cells matching reference)
-  const c1 = tL + 40;  // #
-  const c2 = tL + 225; // Item
-  const c3 = tL + 275; // Qty
-  const c4 = tL + 322; // Unit
-  const c5 = tL + 390; // Rate (Rs)
-                       // Amount (Rs): c5 to tableR
+  // Column boundaries
+  const c1 = tL + 42;  // # (42px)
+  const c2 = tL + 300; // Item (258px)
+  const c3 = tL + 375; // Qty (75px)
+  const c4 = tL + 440; // Unit (65px)
+  const c5 = tL + 520; // Rate (80px)
+                       // Amount: c5 to tR (88px)
 
   const minMobilePhotoH = Math.round(W * (4 / 3)); // 680 * (4 / 3) = ~907px (1360 × 1814 at 2x)
-  const topMetaH = 228;
-  const requiredBottomH = 230;
+  const topMetaH = 190;
+  const requiredBottomH = 220;
 
   let thH = 28;
-  let rowH = 25;
+  let rowH = 24;
   let fontSize = 11.5;
 
   if (singlePage) {
@@ -96,7 +97,7 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
   const tableTopY = topMetaH;
   const tableH = thH + (rows.length * rowH);
   const contentNeededH = tableTopY + tableH + requiredBottomH;
-  const totalH = singlePage ? Math.max(contentNeededH, minMobilePhotoH) : Math.max(contentNeededH, minMobilePhotoH);
+  const totalH = Math.max(contentNeededH, minMobilePhotoH);
 
   const canvas = document.createElement('canvas');
   canvas.width = Math.round(W * scale);
@@ -109,73 +110,74 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, W, totalH);
 
+  // Subtle clean border
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(12, 12, W - 24, totalH - 24);
+
   // 1. Top small label
-  ctx.fillStyle = '#737773';
-  ctx.font = '500 9px "Inter", sans-serif';
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 9px "Inter", sans-serif';
   ctx.textBaseline = 'top';
   ctx.textAlign = 'left';
-  ctx.fillText('INVOICE', tL, 24);
+  ctx.fillText('INVOICE', tL, 30);
 
-  // 2. Large serif Company Name heading
-  ctx.fillStyle = '#181a18';
-  ctx.font = 'bold 26px "Playfair Display", Georgia, serif';
-  ctx.fillText(COMPANY_INFO.name, tL, 48);
+  // 2. Company Name Heading
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 24px "Playfair Display", Georgia, serif';
+  ctx.fillText(COMPANY_INFO.name, tL, 46);
 
   // 3. Tagline & Business Details Block
-  ctx.fillStyle = '#262926';
   ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillText(COMPANY_INFO.tagline, tL, 84);
+  ctx.fillStyle = '#475569';
+  ctx.fillText(COMPANY_INFO.tagline, tL, 78);
 
-  ctx.fillStyle = '#262926';
+  ctx.fillStyle = '#475569';
   ctx.font = 'normal 11.5px "Inter", sans-serif';
-  ctx.fillText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 104);
+  ctx.fillText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 96);
 
-  ctx.fillStyle = '#141614';
-  ctx.font = '600 11.5px "Inter", sans-serif';
-  ctx.fillText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 124);
+  ctx.fillStyle = '#1e293b';
+  ctx.font = '500 11.5px "Inter", sans-serif';
+  ctx.fillText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 114);
 
   // Horizontal Rule 1
-  ctx.strokeStyle = '#a3a6a3';
+  ctx.strokeStyle = '#e2e8f0';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(tL, 146);
-  ctx.lineTo(tR, 146);
+  ctx.moveTo(tL, 132);
+  ctx.lineTo(tR, 132);
   ctx.stroke();
 
   // 4. Invoice Metadata
-  const metaY = 158;
-  ctx.fillStyle = '#141614';
-
-  ctx.font = 'bold 12px "Inter", sans-serif';
+  const metaY = 140;
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 11.5px "Inter", sans-serif';
   ctx.fillText('Invoice No.:', tL, metaY);
-  const invLblW = ctx.measureText('Invoice No.:').width;
-  ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillText(` ${invoiceNo || '—'}`, tL + invLblW, metaY);
+  ctx.font = 'normal 11.5px "Inter", sans-serif';
+  ctx.fillText(` ${invoiceNo || '—'}`, tL + 74, metaY);
 
-  ctx.font = 'bold 12px "Inter", sans-serif';
-  ctx.fillText('Invoice Date:', tL, metaY + 19);
-  const dtLblW = ctx.measureText('Invoice Date:').width;
-  ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillText(` ${formatDateLong(date) || formatDateDisplay(date)}`, tL + dtLblW, metaY + 19);
+  ctx.font = 'bold 11.5px "Inter", sans-serif';
+  ctx.fillText('Invoice Date:', tL, metaY + 16);
+  ctx.font = 'normal 11.5px "Inter", sans-serif';
+  ctx.fillText(` ${formatDateLong(date) || formatDateDisplay(date)}`, tL + 82, metaY + 16);
 
-  ctx.font = 'bold 12px "Inter", sans-serif';
-  ctx.fillText('Bill To (M/s):', tL, metaY + 38);
-  const billLblW = ctx.measureText('Bill To (M/s):').width;
-  ctx.font = 'normal 12px "Inter", "Noto Sans Devanagari", sans-serif';
-  ctx.fillText(` ${customerName || '—'}`, tL + billLblW, metaY + 38);
+  ctx.font = 'bold 11.5px "Inter", sans-serif';
+  ctx.fillText('Bill To (M/s):', tL, metaY + 32);
+  ctx.font = 'bold 12px "Inter", "Noto Sans Devanagari", sans-serif';
+  ctx.fillText(` ${customerName || '—'}`, tL + 82, metaY + 32);
 
   // Horizontal Rule 2
   ctx.beginPath();
-  ctx.moveTo(tL, metaY + 56);
-  ctx.lineTo(tR, metaY + 56);
+  ctx.moveTo(tL, metaY + 48);
+  ctx.lineTo(tR, metaY + 48);
   ctx.stroke();
 
   // 5. Table Header
   const curY = tableTopY;
-  ctx.fillStyle = '#f5f5f0';
+  ctx.fillStyle = '#f8fafc';
   ctx.fillRect(tL, curY, tW, thH);
 
-  ctx.strokeStyle = '#d1d4cf';
+  ctx.strokeStyle = '#e2e8f0';
   ctx.strokeRect(tL, curY, tW, thH);
 
   // Header column lines
@@ -186,24 +188,34 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
     ctx.stroke();
   });
 
-  ctx.fillStyle = '#3f423f';
-  ctx.font = `500 ${Math.min(11, fontSize)}px "Inter", sans-serif`;
+  ctx.fillStyle = '#475569';
+  ctx.font = '600 11px "Inter", sans-serif';
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
 
   const thMid = curY + thH / 2;
-  ctx.fillText('#', tL + 8, thMid);
+  ctx.textAlign = 'center';
+  ctx.fillText('#', (tL + c1) / 2, thMid);
+
+  ctx.textAlign = 'left';
   ctx.fillText('Item', c1 + 8, thMid);
-  ctx.fillText('Qty', c2 + 8, thMid);
-  ctx.fillText('Unit', c3 + 8, thMid);
-  ctx.fillText('Rate (Rs)', c4 + 8, thMid);
-  ctx.fillText('Amount (Rs)', c5 + 8, thMid);
+
+  ctx.textAlign = 'right';
+  ctx.fillText('Qty', c3 - 8, thMid);
+
+  ctx.textAlign = 'center';
+  ctx.fillText('Unit', (c3 + c4) / 2, thMid);
+
+  ctx.textAlign = 'right';
+  ctx.fillText('Rate (Rs)', c5 - 8, thMid);
+
+  ctx.textAlign = 'right';
+  ctx.fillText('Amount (Rs)', tR - 8, thMid);
 
   // 6. Table Rows
   let rowY = curY + thH;
 
   rows.forEach((r, idx) => {
-    ctx.strokeStyle = '#d4d6d1';
+    ctx.strokeStyle = '#e2e8f0';
     ctx.strokeRect(tL, rowY, tW, rowH);
     [c1, c2, c3, c4, c5].forEach(x => {
       ctx.beginPath();
@@ -213,102 +225,124 @@ export async function generateInvoiceCanvasBlob(rec, catalog, options = {}) {
     });
 
     const mid = rowY + rowH / 2;
+
+    // #
+    ctx.fillStyle = '#64748b';
+    ctx.font = `normal ${Math.min(11, fontSize)}px "Inter", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(String(idx + 1), (tL + c1) / 2, mid);
+
+    // Item
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `500 ${fontSize}px "Inter", sans-serif`;
     ctx.textAlign = 'left';
-
-    ctx.fillStyle = '#262926';
-    ctx.font = `normal ${fontSize}px "Inter", sans-serif`;
-    ctx.fillText(String(idx + 1), tL + 8, mid);
-
-    ctx.fillStyle = '#141614';
     ctx.fillText(r.name, c1 + 8, mid);
 
-    ctx.fillText(formatWeightClean(r.weight), c2 + 8, mid);
+    // Qty
+    ctx.textAlign = 'right';
+    ctx.fillText(formatWeightClean(r.weight), c3 - 8, mid);
 
-    ctx.fillStyle = '#262926';
-    ctx.fillText(r.unit || 'kg', c3 + 8, mid);
+    // Unit
+    ctx.fillStyle = '#475569';
+    ctx.textAlign = 'center';
+    ctx.fillText(r.unit || 'kg', (c3 + c4) / 2, mid);
 
-    ctx.fillStyle = '#141614';
+    // Rate
+    ctx.fillStyle = '#0f172a';
+    ctx.textAlign = 'right';
     const rateStr = r.mode === 'lump_sum' || r.mode === 'free' || !r.rate ? '-' : formatMoney(r.rate);
-    ctx.fillText(rateStr, c4 + 8, mid);
+    ctx.fillText(rateStr, c5 - 8, mid);
 
+    // Amount
+    ctx.font = `600 ${fontSize}px "Inter", sans-serif`;
     const amtStr = r.mode === 'free' ? '0' : (r.amount ? formatMoney(r.amount) : '-');
-    ctx.fillText(amtStr, c5 + 8, mid);
+    ctx.fillText(amtStr, tR - 8, mid);
 
     rowY += rowH;
   });
 
   // 7. Divider under table
-  ctx.strokeStyle = '#a3a6a3';
+  ctx.strokeStyle = '#e2e8f0';
   ctx.lineWidth = 1;
   ctx.beginPath();
-  ctx.moveTo(tL, rowY + 14);
-  ctx.lineTo(tR, rowY + 14);
+  ctx.moveTo(tL, rowY + 12);
+  ctx.lineTo(tR, rowY + 12);
   ctx.stroke();
 
-  // 8. Bordered Totals Grid matching reference PDF
-  let totY = rowY + 28;
-  const gCols = [tL, tL + 62, tL + 124, tL + 186, tL + 324, tL + 390];
-  const totRowH = 24;
-  const totRows = [
-    { label: 'Subtotal (Items)', val: `Rs ${formatMoney(subtotal)}`, bold: false, bg: true },
-    { label: 'Tempo Hire / Delivery', val: `Rs ${formatMoney(tempo)}`, bold: true, bg: false },
-    { label: 'TOTAL DUE', val: `Rs ${formatMoney(grandTotal)}`, bold: true, bg: true }
-  ];
+  // 8. Totals Box (Right Aligned Table)
+  const boxW = 260;
+  const boxL = tR - boxW;
+  let totY = rowY + 22;
 
-  totRows.forEach(tr => {
-    if (tr.bg) {
-      ctx.fillStyle = '#f5f5f0';
-      ctx.fillRect(tL, totY, gCols[5] - tL, totRowH);
-    }
-    ctx.strokeStyle = '#d1d4cf';
-    ctx.strokeRect(tL, totY, gCols[5] - tL, totRowH);
-    for (let i = 1; i < gCols.length - 1; i++) {
-      ctx.beginPath();
-      ctx.moveTo(gCols[i], totY);
-      ctx.lineTo(gCols[i], totY + totRowH);
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#141614';
-    ctx.font = `${tr.bold ? 'bold' : 'normal'} 11.5px "Inter", sans-serif`;
-    ctx.textAlign = 'left';
-    ctx.fillText(tr.label, gCols[3] + 8, totY + totRowH / 2);
-    ctx.fillText(tr.val, gCols[4] + 8, totY + totRowH / 2);
-    totY += totRowH;
-  });
+  // Subtotal row
+  ctx.fillStyle = '#334155';
+  ctx.font = '600 11.5px "Inter", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('Subtotal (Items)', boxL + 6, totY + 8);
+  ctx.textAlign = 'right';
+  ctx.fillText(`Rs ${formatMoney(subtotal)}`, tR - 6, totY + 8);
+
+  ctx.strokeStyle = '#f1f5f9';
+  ctx.beginPath();
+  ctx.moveTo(boxL, totY + 18);
+  ctx.lineTo(tR, totY + 18);
+  ctx.stroke();
+
+  // Tempo Hire row
+  totY += 22;
+  ctx.textAlign = 'left';
+  ctx.fillText('Tempo Hire / Delivery', boxL + 6, totY + 8);
+  ctx.textAlign = 'right';
+  ctx.fillText(`Rs ${formatMoney(tempo)}`, tR - 6, totY + 8);
+
+  ctx.strokeStyle = '#cbd5e1';
+  ctx.beginPath();
+  ctx.moveTo(boxL, totY + 18);
+  ctx.lineTo(tR, totY + 18);
+  ctx.stroke();
+
+  // TOTAL DUE row
+  totY += 22;
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(boxL, totY, boxW, 24);
+  ctx.strokeStyle = '#e2e8f0';
+  ctx.strokeRect(boxL, totY, boxW, 24);
+
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 12.5px "Inter", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('TOTAL DUE', boxL + 8, totY + 12);
+  ctx.textAlign = 'right';
+  ctx.fillText(`Rs ${formatMoney(grandTotal)}`, tR - 8, totY + 12);
 
   // 9. Amount in Words
-  const wordY = totY + 26;
-  ctx.fillStyle = '#141614';
-  ctx.font = 'bold 12px "Inter", sans-serif';
+  const wordY = totY + 38;
+  ctx.fillStyle = '#0f172a';
+  ctx.font = 'bold 11.5px "Inter", sans-serif';
   ctx.textAlign = 'left';
   ctx.fillText('Amount in words:', tL, wordY);
-  const wLblW = ctx.measureText('Amount in words:').width;
-  ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillText(` ${numberToIndianWords(grandTotal)}`, tL + wLblW, wordY);
+  ctx.font = 'normal 11.5px "Inter", sans-serif';
+  ctx.fillText(` ${numberToIndianWords(grandTotal)}`, tL + 104, wordY);
 
   // Divider line
-  ctx.strokeStyle = '#a3a6a3';
+  ctx.strokeStyle = '#e2e8f0';
   ctx.beginPath();
-  ctx.moveTo(tL, wordY + 14);
-  ctx.lineTo(tR, wordY + 14);
+  ctx.moveTo(tL, wordY + 16);
+  ctx.lineTo(tR, wordY + 16);
   ctx.stroke();
 
   // 10. Signatory Section
-  const sigY = wordY + 34;
-  ctx.fillStyle = '#141614';
-  ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillText('For ', tL, sigY);
-  const forW = ctx.measureText('For ').width;
+  const sigY = wordY + 30;
   ctx.font = 'bold 12px "Inter", sans-serif';
-  ctx.fillText(COMPANY_INFO.name, tL + forW, sigY);
+  ctx.fillText(`For ${COMPANY_INFO.name}`, tL, sigY);
 
-  ctx.font = 'normal 12px "Inter", sans-serif';
-  ctx.fillStyle = '#141614';
-  ctx.fillText('Authorised Signatory: ______________________', tL, sigY + 24);
+  ctx.font = 'normal 11.5px "Inter", sans-serif';
+  ctx.fillStyle = '#334155';
+  ctx.fillText('Authorised Signatory: ______________________', tL, sigY + 22);
 
   // 11. Footer
-  const footerY = totalH - 22;
-  ctx.fillStyle = '#737773';
+  const footerY = totalH - 24;
+  ctx.fillStyle = '#94a3b8';
   ctx.font = 'normal 9.5px "Inter", sans-serif';
   ctx.textAlign = 'right';
   ctx.fillText('Page 1 of 1', tR, footerY);
