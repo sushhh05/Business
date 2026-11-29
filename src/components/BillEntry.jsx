@@ -607,9 +607,9 @@ export default function BillEntry({
 
           {/* High-Speed Items Data Entry Table */}
           <div className="bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
-            <div className="overflow-x-auto overflow-y-auto max-h-[520px] touch-pan-x touch-pan-y overscroll-contain">
+            <div className="overflow-x-auto touch-pan-x">
               <table className="w-full min-w-[500px] sm:min-w-full text-left border-collapse">
-                <thead className="bg-slate-50 sticky top-0 z-20 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
+                <thead className="bg-slate-50 sticky top-[56px] sm:top-[64px] z-20 border-b border-slate-200 text-xs font-semibold text-slate-600 uppercase">
                   <tr>
                     <th className="hidden sm:table-cell py-2.5 px-2.5 w-10 text-center">#</th>
                     <th className="sticky left-0 z-30 bg-slate-50 py-2.5 px-2.5 min-w-[135px] sm:min-w-[170px] border-r border-slate-200 shadow-[2px_0_4px_-2px_rgba(0,0,0,0.12)]">
