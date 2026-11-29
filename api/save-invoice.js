@@ -134,7 +134,8 @@ async function writeInvoiceToRestaurantTab(sheets, tabName, rec, catalog) {
   const subtotal = computeSubtotal(rec, catalog);
   const tempo = parseFloat(rec.tempoHire) || 0;
   const grand = Math.round((subtotal + tempo) * 100) / 100;
-  const rowValues = [String(rec.invoiceNo || ''), fmtDate(rec.date), fmtMoney(subtotal), tempo > 0 ? fmtMoney(tempo) : '', fmtMoney(grand), rec.paymentStatus || '', ''];
+  const notes = rec.billCategory === 'FRUITS' ? 'Fruits' : '';
+  const rowValues = [String(rec.invoiceNo || ''), fmtDate(rec.date), fmtMoney(subtotal), tempo > 0 ? fmtMoney(tempo) : '', fmtMoney(grand), rec.paymentStatus || '', notes];
 
   const existingRow = await findRowByInvoiceNo(sheets, tabName, rec.invoiceNo);
   if (existingRow) {
