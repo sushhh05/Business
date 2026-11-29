@@ -252,6 +252,19 @@ export function ScanSlipModal({
     ]);
   }
 
+  function handleClearAll() {
+    setImagePreview(null);
+    setScannedItems([]);
+    setRawSlipText('');
+    setErrorMessage(null);
+    setScanStep('');
+    if (cameraInputRef.current) cameraInputRef.current.value = '';
+    if (fileInputRef.current) fileInputRef.current.value = '';
+    try {
+      localStorage.removeItem('biroba_last_scanned_slip_text');
+    } catch (_) {}
+  }
+
   function handleApplyAsNewBill() {
     const validRows = scannedItems.filter(row => row.matchedItemId && parseFloat(row.quantity) > 0);
 
@@ -351,6 +364,17 @@ export function ScanSlipModal({
           </div>
 
           <div className="flex items-center gap-2">
+            {(imagePreview || scannedItems.length > 0 || rawSlipText.trim()) && !isScanning && (
+              <button
+                type="button"
+                onClick={handleClearAll}
+                className="px-2.5 py-1 text-xs font-bold bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg transition flex items-center gap-1 cursor-pointer"
+                title="Clear scanned slip, items, and text to start fresh"
+              >
+                <span>🗑️</span>
+                <span>Clear</span>
+              </button>
+            )}
             <button
               type="button"
               disabled={isScanning}
@@ -401,7 +425,7 @@ export function ScanSlipModal({
           )}
 
           {/* Empty State when no items scanned yet */}
-          {!isScanning && scannedItems.length === 0 && !imagePreview && (
+          {activeTab === 'ITEMS' && !isScanning && scannedItems.length === 0 && !imagePreview && (
             <div className="p-8 border-2 border-dashed border-slate-300 rounded-2xl text-center space-y-4 bg-slate-50/50">
               <div className="text-4xl">📸</div>
               <div>
@@ -669,14 +693,26 @@ export function ScanSlipModal({
                 <span className="text-[11px] text-slate-400">
                   Tip: Supports Hindi/Marathi terms like &quot;kobi 4&quot;, &quot;juddi&quot;, &quot;pkt&quot;, &quot;kotmir&quot;.
                 </span>
-                <button
-                  type="button"
-                  onClick={handleReparseFromText}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
-                >
-                  <span>⚡</span>
-                  <span>Re-parse Text into Items Table (0 Tokens)</span>
-                </button>
+                <div className="flex items-center gap-2">
+                  {(imagePreview || scannedItems.length > 0 || rawSlipText.trim()) && (
+                    <button
+                      type="button"
+                      onClick={handleClearAll}
+                      className="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <span>🗑️</span>
+                      <span>Clear All</span>
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={handleReparseFromText}
+                    className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-bold shadow-xs transition flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <span>⚡</span>
+                    <span>Re-parse Text into Items Table (0 Tokens)</span>
+                  </button>
+                </div>
               </div>
             </div>
           )}
