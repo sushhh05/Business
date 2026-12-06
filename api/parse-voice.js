@@ -65,34 +65,38 @@ async function parseWithGroq({ base64Audio, mimeType, transcript, customerNames,
     throw new Error('No speech detected in audio');
   }
 
-  // 2. Structure transcript with Groq Llama 3.3 70B
-  const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${groqKey}`,
-      'Content-Type': 'application/json'
-    },
-    body: JSON.stringify({
-      model: 'llama-3.3-70b-versatile',
-      temperature: 0.1,
-      response_format: { type: 'json_object' },
-      messages: [
-        { role: 'system', content: buildVoicePrompt(customerNames) },
-        { role: 'user', content: `Spoken order: "${spokenText}"` }
-      ]
-    })
-  });
+  // 2. Structure transcript with Groq LLM (try active free-tier models in order)
+  const groqModels = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'];
+  for (const gm of groqModels) {
+    try {
+      const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${groqKey}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+          model: gm,
+          temperature: 0.1,
+          response_format: { type: 'json_object' },
+          messages: [
+            { role: 'system', content: buildVoicePrompt(customerNames) },
+            { role: 'user', content: `Spoken order: "${spokenText}"` }
+          ]
+        })
+      });
 
-  if (!chatRes.ok) {
-    const errTxt = await chatRes.text();
-    throw new Error(`Groq LLM error ${chatRes.status}: ${errTxt}`);
+      if (chatRes.ok) {
+        const chatData = await chatRes.json();
+        const content = chatData.choices?.[0]?.message?.content || '{}';
+        const parsed = JSON.parse(content);
+        if (!parsed.transcript) parsed.transcript = spokenText;
+        return { data: parsed, provider: `groq (whisper-large-v3-turbo + ${gm})` };
+      }
+    } catch (_) {}
   }
 
-  const chatData = await chatRes.json();
-  const content = chatData.choices?.[0]?.message?.content || '{}';
-  const parsed = JSON.parse(content);
-  if (!parsed.transcript) parsed.transcript = spokenText;
-  return { data: parsed, provider: 'groq (whisper-large-v3-turbo + llama-3.3-70b)' };
+  throw new Error('All Groq LLM models failed');
 }
 
 async function parseWithGemini({ base64Audio, mimeType, transcript, customerNames, geminiKey }) {

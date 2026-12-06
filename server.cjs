@@ -300,25 +300,30 @@ Return strictly valid JSON:
 
       if (!spokenText) throw new Error('No speech detected');
 
-      const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          model: 'llama-3.3-70b-versatile',
-          temperature: 0.1,
-          response_format: { type: 'json_object' },
-          messages: [
-            { role: 'system', content: prompt },
-            { role: 'user', content: `Spoken order: "${spokenText}"` }
-          ]
-        })
-      });
+      const groqModels = ['llama-3.1-8b-instant', 'openai/gpt-oss-20b', 'llama-3.3-70b-versatile'];
+      for (const gm of groqModels) {
+        const chatRes = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${groqKey}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            model: gm,
+            temperature: 0.1,
+            response_format: { type: 'json_object' },
+            messages: [
+              { role: 'system', content: prompt },
+              { role: 'user', content: `Spoken order: "${spokenText}"` }
+            ]
+          })
+        });
 
-      if (!chatRes.ok) throw new Error(`Groq LLM ${chatRes.status}`);
-      const cData = await chatRes.json();
-      const parsed = JSON.parse(cData.choices?.[0]?.message?.content || '{}');
-      if (!parsed.transcript) parsed.transcript = spokenText;
-      return res.json({ ok: true, data: parsed, provider: 'groq (whisper-large-v3-turbo + llama-3.3-70b)' });
+        if (chatRes.ok) {
+          const cData = await chatRes.json();
+          const parsed = JSON.parse(cData.choices?.[0]?.message?.content || '{}');
+          if (!parsed.transcript) parsed.transcript = spokenText;
+          return res.json({ ok: true, data: parsed, provider: `groq (whisper-large-v3-turbo + ${gm})` });
+        }
+      }
+      throw new Error('All Groq LLM models failed');
     } catch (e) {
       console.warn('[server /api/parse-voice] Groq failed, falling back to Gemini:', e.message);
     }
