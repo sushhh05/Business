@@ -137,7 +137,39 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col bg-slate-50 text-slate-900 overflow-x-clip">
-  <div id="root"></div>
+  <div id="root">
+    <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:#475569;font-size:14px;">
+      Loading Biroba Billing...
+    </div>
+  </div>
+  <script>
+    (function () {
+      function recoverFromStaleCache(msg) {
+        if (sessionStorage.getItem('biroba_sw_recovered')) return;
+        sessionStorage.setItem('biroba_sw_recovered', '1');
+        if ('serviceWorker' in navigator) {
+          navigator.serviceWorker.getRegistrations().then(function (regs) {
+            Promise.all(regs.map(function (r) { return r.unregister(); })).finally(function () {
+              if (window.caches) {
+                caches.keys().then(function (keys) {
+                  Promise.all(keys.map(function (k) { return caches.delete(k); })).finally(function () {
+                    window.location.reload();
+                  });
+                });
+              } else {
+                window.location.reload();
+              }
+            });
+          });
+        }
+      }
+      window.addEventListener('error', function (e) {
+        if (e && (e.target && (e.target.tagName === 'SCRIPT' || e.target.tagName === 'LINK'))) {
+          recoverFromStaleCache('Chunk load error');
+        }
+      }, true);
+    })();
+  </script>
   <script type="module" src="/src/main.jsx"></script>
 </body>
 </html>
