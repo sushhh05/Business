@@ -117,6 +117,10 @@ export default function Header({
               <span>🧾</span>
               <span>Create Bill</span>
             </button>
+            <button type="button" onClick={() => setActiveTab('STATEMENT')} className={activeTab === 'STATEMENT' ? activeClass : inactiveClass}>
+              <span>📋</span>
+              <span>Statement</span>
+            </button>
             <button type="button" onClick={() => setActiveTab('SHEET')} className={activeTab === 'SHEET' ? activeClass : inactiveClass}>
               <span>📊</span>
               <span>Sheet View</span>

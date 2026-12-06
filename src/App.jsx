@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import Header from './components/Header';
 import BillEntry from './components/BillEntry';
+import StatementView from './components/StatementView';
 import SheetView from './components/SheetView';
 import RecordsView from './components/RecordsView';
 import CatalogView from './components/CatalogView';
@@ -235,7 +236,7 @@ export default function App() {
     const second = (segments[1] || '').toUpperCase();
 
     let tab = 'INVOICE';
-    if (['INVOICE', 'SHEET', 'RECORDS', 'CATALOG'].includes(first)) {
+    if (['INVOICE', 'STATEMENT', 'SHEET', 'RECORDS', 'CATALOG'].includes(first)) {
       tab = first;
     }
 
@@ -586,6 +587,15 @@ export default function App() {
             onOpenExportModal={(isSinglePage) => handleOpenExportModal({ ...billData, singlePage: !!isSinglePage })}
             mobileTab={mobileTab}
             setMobileTab={(tab) => navigateTo('INVOICE', tab)}
+            showToast={showToast}
+          />
+        )}
+
+        {activeTab === 'STATEMENT' && (
+          <StatementView
+            restaurantsList={restaurantsList}
+            records={records}
+            onOpenAddCustomCustomer={handleOpenAddCustModal}
             showToast={showToast}
           />
         )}

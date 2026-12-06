@@ -108,7 +108,7 @@ export function saveActiveDraft(draft) {
 export function loadLastActiveTab() {
   try {
     const val = localStorage.getItem(STORAGE_KEYS.LAST_ACTIVE_TAB);
-    if (val && ['INVOICE', 'SHEET', 'RECORDS', 'CATALOG'].includes(val)) {
+    if (val && ['INVOICE', 'STATEMENT', 'SHEET', 'RECORDS', 'CATALOG'].includes(val)) {
       return val;
     }
     return 'INVOICE';
