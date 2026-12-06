@@ -366,6 +366,133 @@ Return strictly valid JSON:
   res.status(500).json({ ok: false, error: 'Failed to parse voice order. Add GROQ_API_KEY or GEMINI_API_KEY to .env.' });
 });
 
+const SYNC_RECORDS_TAB = '_Sync_Records';
+const SYNC_META_TAB = '_Sync_Meta';
+
+async function ensureSyncTabs(sheets) {
+  const meta = await sheets.spreadsheets.get({ spreadsheetId: SPREADSHEET_ID, includeGridData: false });
+  const existing = new Set((meta.data.sheets || []).map(s => s.properties.title));
+  const requests = [];
+  if (!existing.has(SYNC_RECORDS_TAB)) requests.push({ addSheet: { properties: { title: SYNC_RECORDS_TAB, hidden: true } } });
+  if (!existing.has(SYNC_META_TAB)) requests.push({ addSheet: { properties: { title: SYNC_META_TAB, hidden: true } } });
+
+  if (requests.length > 0) {
+    await sheets.spreadsheets.batchUpdate({ spreadsheetId: SPREADSHEET_ID, requestBody: { requests } });
+    if (!existing.has(SYNC_RECORDS_TAB)) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `'${SYNC_RECORDS_TAB}'!A1:C1`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [['recordId', 'updatedAt', 'jsonPayload']] }
+      });
+    }
+    if (!existing.has(SYNC_META_TAB)) {
+      await sheets.spreadsheets.values.update({
+        spreadsheetId: SPREADSHEET_ID,
+        range: `'${SYNC_META_TAB}'!A1:C1`,
+        valueInputOption: 'RAW',
+        requestBody: { values: [['key', 'updatedAt', 'jsonPayload']] }
+      });
+    }
+  }
+}
+
+async function upsertSyncRecord(sheets, rec) {
+  await ensureSyncTabs(sheets);
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_RECORDS_TAB}'!A:A` });
+  const rows = res.data.values || [];
+  let rowIndex = -1;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i] && rows[i][0] === rec.recordId) { rowIndex = i + 1; break; }
+  }
+  const ts = rec.updatedAt || Date.now();
+  const values = [[rec.recordId, String(ts), JSON.stringify({ ...rec, updatedAt: ts })]];
+  if (rowIndex > 0) {
+    await sheets.spreadsheets.values.update({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_RECORDS_TAB}'!A${rowIndex}:C${rowIndex}`, valueInputOption: 'RAW', requestBody: { values } });
+  } else {
+    await sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_RECORDS_TAB}'!A2`, valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS', requestBody: { values } });
+  }
+}
+
+async function upsertSyncMeta(sheets, key, value, updatedAt = Date.now()) {
+  await ensureSyncTabs(sheets);
+  const res = await sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_META_TAB}'!A:A` });
+  const rows = res.data.values || [];
+  let rowIndex = -1;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i] && rows[i][0] === key) { rowIndex = i + 1; break; }
+  }
+  const values = [[key, String(updatedAt), JSON.stringify(value)]];
+  if (rowIndex > 0) {
+    await sheets.spreadsheets.values.update({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_META_TAB}'!A${rowIndex}:C${rowIndex}`, valueInputOption: 'RAW', requestBody: { values } });
+  } else {
+    await sheets.spreadsheets.values.append({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_META_TAB}'!A2`, valueInputOption: 'RAW', insertDataOption: 'INSERT_ROWS', requestBody: { values } });
+  }
+}
+
+app.get('/api/sync-state', async (_, res) => {
+  try {
+    const sheets = await getSheets();
+    await ensureSyncTabs(sheets);
+    const [recRes, metaRes] = await Promise.all([
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_RECORDS_TAB}'!A2:C` }),
+      sheets.spreadsheets.values.get({ spreadsheetId: SPREADSHEET_ID, range: `'${SYNC_META_TAB}'!A2:C` })
+    ]);
+    const records = [];
+    const deletedIds = [];
+    (recRes.data.values || []).forEach(row => {
+      try {
+        const payload = JSON.parse(row[2] || '{}');
+        if (payload.deleted) deletedIds.push({ recordId: row[0], updatedAt: Number(row[1]) || 0 });
+        else if (payload.recordId) records.push({ ...payload, updatedAt: Number(row[1]) || payload.updatedAt || 0 });
+      } catch (_) {}
+    });
+    const meta = {};
+    (metaRes.data.values || []).forEach(row => {
+      if (!row[0]) return;
+      try { meta[row[0]] = { updatedAt: Number(row[1]) || 0, value: JSON.parse(row[2] || 'null') }; } catch (_) {}
+    });
+    res.json({ ok: true, records, deletedIds, catalog: meta.catalog || null, fruitCatalog: meta.fruitCatalog || null, customCustomers: meta.customCustomers || null, syncedAt: Date.now() });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
+app.post('/api/sync-state', async (req, res) => {
+  try {
+    const sheets = await getSheets();
+    const { action, record, recordId, catalog, fruitCatalog, customCustomers, records } = req.body || {};
+    if (action === 'UPSERT_RECORD' && record && record.recordId) {
+      await upsertSyncRecord(sheets, record);
+      return res.json({ ok: true });
+    }
+    if (action === 'DELETE_RECORD' && recordId) {
+      await upsertSyncRecord(sheets, { recordId, deleted: true, updatedAt: Date.now() });
+      return res.json({ ok: true });
+    }
+    if (action === 'SAVE_CATALOG') {
+      const ts = Date.now();
+      if (Array.isArray(catalog)) await upsertSyncMeta(sheets, 'catalog', catalog, ts);
+      if (Array.isArray(fruitCatalog)) await upsertSyncMeta(sheets, 'fruitCatalog', fruitCatalog, ts);
+      if (Array.isArray(customCustomers)) await upsertSyncMeta(sheets, 'customCustomers', customCustomers, ts);
+      return res.json({ ok: true });
+    }
+    if (action === 'PUSH_ALL') {
+      const ts = Date.now();
+      if (Array.isArray(records)) {
+        for (const rec of records) { if (rec && rec.recordId) await upsertSyncRecord(sheets, rec); }
+      }
+      if (Array.isArray(catalog)) await upsertSyncMeta(sheets, 'catalog', catalog, ts);
+      if (Array.isArray(fruitCatalog)) await upsertSyncMeta(sheets, 'fruitCatalog', fruitCatalog, ts);
+      if (Array.isArray(customCustomers)) await upsertSyncMeta(sheets, 'customCustomers', customCustomers, ts);
+      return res.json({ ok: true });
+    }
+    res.status(400).json({ ok: false, error: 'Invalid sync action' });
+  } catch (err) {
+    res.status(500).json({ ok: false, error: err.message });
+  }
+});
+
 app.get('/api/health', (_, res) => res.json({ ok: true, service: 'Biroba Sheets Sync' }));
 
 app.listen(3001, () => {

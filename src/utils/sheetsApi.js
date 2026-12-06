@@ -70,3 +70,69 @@ export async function flushSyncQueue(onProgress) {
 
   return { syncedCount, failedCount };
 }
+
+
+/**
+ * Fetch full shared state (records, catalogs, custom customers) from Google Sheets.
+ */
+export async function fetchCloudState() {
+  try {
+    const res = await fetch('/api/sync-state', { method: 'GET', cache: 'no-store' });
+    if (!res.ok) return { ok: false, status: res.status };
+    return await res.json();
+  } catch (err) {
+    return { ok: false, error: err.message, networkError: true };
+  }
+}
+
+export async function syncCloudRecord(record) {
+  try {
+    const res = await fetch('/api/sync-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'UPSERT_RECORD', record })
+    });
+    return await res.json().catch(() => ({ ok: res.ok }));
+  } catch (err) {
+    return { ok: false, error: err.message, networkError: true };
+  }
+}
+
+export async function deleteCloudRecord(recordId) {
+  try {
+    const res = await fetch('/api/sync-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'DELETE_RECORD', recordId })
+    });
+    return await res.json().catch(() => ({ ok: res.ok }));
+  } catch (err) {
+    return { ok: false, error: err.message, networkError: true };
+  }
+}
+
+export async function syncCloudCatalog({ catalog, fruitCatalog, customCustomers }) {
+  try {
+    const res = await fetch('/api/sync-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'SAVE_CATALOG', catalog, fruitCatalog, customCustomers })
+    });
+    return await res.json().catch(() => ({ ok: res.ok }));
+  } catch (err) {
+    return { ok: false, error: err.message, networkError: true };
+  }
+}
+
+export async function pushAllToCloud({ records, catalog, fruitCatalog, customCustomers }) {
+  try {
+    const res = await fetch('/api/sync-state', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'PUSH_ALL', records, catalog, fruitCatalog, customCustomers })
+    });
+    return await res.json().catch(() => ({ ok: res.ok }));
+  } catch (err) {
+    return { ok: false, error: err.message, networkError: true };
+  }
+}

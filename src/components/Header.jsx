@@ -7,6 +7,8 @@ export default function Header({
   catalogCount,
   pendingSyncCount = 0,
   onRetrySync,
+  onManualSync,
+  isSyncingCloud = false,
   isOnline = true
 }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -86,6 +88,19 @@ export default function Header({
               <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-ping"></span>
               <span>Offline Mode</span>
             </span>
+          )}
+
+          {isOnline && onManualSync && (
+            <button
+              type="button"
+              onClick={onManualSync}
+              disabled={isSyncingCloud}
+              className="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-slate-700 shadow-xs flex items-center gap-1 shrink-0 transition cursor-pointer"
+              title="Sync bills, items & customers across all devices via Google Sheets"
+            >
+              <span className={isSyncingCloud ? 'animate-spin inline-block' : ''}>🔄</span>
+              <span>{isSyncingCloud ? 'Syncing...' : 'Sync'}</span>
+            </button>
           )}
 
           {pendingSyncCount > 0 && (

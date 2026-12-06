@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Header from './components/Header';
 import BillEntry from './components/BillEntry';
 import StatementView from './components/StatementView';
@@ -30,7 +30,15 @@ import {
   addToSyncQueue,
   removeFromSyncQueue
 } from './utils/storage';
-import { saveInvoiceToSheet, flushSyncQueue } from './utils/sheetsApi';
+import {
+  saveInvoiceToSheet,
+  flushSyncQueue,
+  fetchCloudState,
+  syncCloudRecord,
+  deleteCloudRecord,
+  syncCloudCatalog,
+  pushAllToCloud
+} from './utils/sheetsApi';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('INVOICE'); // INVOICE, SHEET, RECORDS, CATALOG
@@ -172,6 +180,141 @@ export default function App() {
       window.removeEventListener('online', handleOnline);
       window.removeEventListener('offline', handleOffline);
       clearInterval(timer);
+    };
+  }, []);
+
+  // Cross-device cloud sync via Google Sheets
+  const [isSyncingCloud, setIsSyncingCloud] = useState(false);
+  const isPullingRef = useRef(false);
+
+  async function pullFromCloud(showNotification = false) {
+    if (isPullingRef.current) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      if (showNotification) showToast('⚠️ Offline • Cannot sync with cloud right now');
+      return;
+    }
+
+    isPullingRef.current = true;
+    if (showNotification) setIsSyncingCloud(true);
+
+    try {
+      const res = await fetchCloudState();
+      if (!res || !res.ok) {
+        if (showNotification) showToast('⚠️ Could not reach Google Sheets sync');
+        return;
+      }
+
+      // 1. Merge records using updatedAt + deletion tombstones
+      const deletedMap = new Map();
+      (res.deletedIds || []).forEach(d => {
+        if (d && d.recordId) deletedMap.set(d.recordId, Number(d.updatedAt) || 0);
+      });
+
+      const cloudMap = new Map();
+      (res.records || []).forEach(r => {
+        if (r && r.recordId) cloudMap.set(r.recordId, r);
+      });
+
+      const localToPush = [];
+      let recordsChanged = false;
+
+      setRecords(prevLocal => {
+        const mergedMap = new Map();
+
+        prevLocal.forEach(lr => {
+          if (!lr || !lr.recordId) return;
+          const delTs = deletedMap.get(lr.recordId);
+          const localTs = Number(lr.updatedAt) || 0;
+          if (delTs && delTs >= localTs) {
+            recordsChanged = true;
+            return;
+          }
+          const cr = cloudMap.get(lr.recordId);
+          if (!cr) {
+            mergedMap.set(lr.recordId, lr);
+            if (!String(lr.recordId).startsWith('rec_powai') && !String(lr.recordId).startsWith('rec_bt') && !String(lr.recordId).startsWith('rec_locomo')) {
+              localToPush.push(lr);
+            }
+          } else {
+            const cloudTs = Number(cr.updatedAt) || 0;
+            if (cloudTs > localTs) {
+              mergedMap.set(lr.recordId, cr);
+              recordsChanged = true;
+            } else {
+              mergedMap.set(lr.recordId, lr);
+              if (localTs > cloudTs) localToPush.push(lr);
+            }
+          }
+        });
+
+        cloudMap.forEach((cr, id) => {
+          if (!mergedMap.has(id)) {
+            mergedMap.set(id, cr);
+            recordsChanged = true;
+          }
+        });
+
+        const mergedArr = Array.from(mergedMap.values()).sort((a, b) => {
+          const da = a.date || '';
+          const db = b.date || '';
+          if (db !== da) return db.localeCompare(da);
+          return (Number(b.updatedAt) || 0) - (Number(a.updatedAt) || 0);
+        });
+
+        return recordsChanged ? mergedArr : prevLocal;
+      });
+
+      // 2. Merge catalogs & custom customers
+      const localMetaTs = Number(localStorage.getItem('biroba_cloud_meta_ts') || '0');
+      let maxCloudMetaTs = localMetaTs;
+
+      if (res.catalog && Array.isArray(res.catalog.value) && res.catalog.value.length > 0 && res.catalog.updatedAt > localMetaTs) {
+        setCatalog(res.catalog.value);
+        maxCloudMetaTs = Math.max(maxCloudMetaTs, res.catalog.updatedAt);
+      }
+      if (res.fruitCatalog && Array.isArray(res.fruitCatalog.value) && res.fruitCatalog.value.length > 0 && res.fruitCatalog.updatedAt > localMetaTs) {
+        setFruitCatalog(res.fruitCatalog.value);
+        maxCloudMetaTs = Math.max(maxCloudMetaTs, res.fruitCatalog.updatedAt);
+      }
+      if (res.customCustomers && Array.isArray(res.customCustomers.value) && res.customCustomers.updatedAt > localMetaTs) {
+        setCustomCustomers(res.customCustomers.value);
+        maxCloudMetaTs = Math.max(maxCloudMetaTs, res.customCustomers.updatedAt);
+      }
+
+      if (maxCloudMetaTs > localMetaTs) {
+        localStorage.setItem('biroba_cloud_meta_ts', String(maxCloudMetaTs));
+      }
+
+      // 3. If cloud is missing local records or catalogs, push them up
+      if (localToPush.length > 0 || !res.catalog || !res.fruitCatalog) {
+        pushAllToCloud({
+          records: localToPush,
+          catalog: !res.catalog ? catalog : undefined,
+          fruitCatalog: !res.fruitCatalog ? fruitCatalog : undefined,
+          customCustomers: !res.customCustomers ? customCustomers : undefined
+        });
+      }
+
+      if (showNotification) {
+        showToast('✅ Synced bills, items & customers across devices');
+      }
+    } catch (err) {
+      if (showNotification) showToast('⚠️ Sync failed. Will retry automatically.');
+    } finally {
+      isPullingRef.current = false;
+      if (showNotification) setIsSyncingCloud(false);
+    }
+  }
+
+  useEffect(() => {
+    const initialTimer = setTimeout(() => pullFromCloud(false), 700);
+    const interval = setInterval(() => pullFromCloud(false), 30000);
+    function onFocus() { pullFromCloud(false); }
+    window.addEventListener('focus', onFocus);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(interval);
+      window.removeEventListener('focus', onFocus);
     };
   }, []);
 
@@ -360,7 +503,8 @@ export default function App() {
       billCategory: isFruit ? 'FRUITS' : 'VEGETABLES',
       paymentStatus: billData.paymentStatus || 'Credit / Unpaid',
       tempoHire: parseFloat(billData.tempoHire) || 0,
-      items: orderedItems
+      items: orderedItems,
+      updatedAt: Date.now()
     };
 
     setRecords(prev => {
@@ -386,7 +530,8 @@ export default function App() {
       return;
     }
 
-    // Sync to Google Sheets in background
+    // Sync to Google Sheets & Cross-Device Cloud State in background
+    syncCloudRecord(recToSave);
     saveInvoiceToSheet(recToSave, activeCat).then(result => {
       if (result && result.ok) {
         removeFromSyncQueue(recToSave.recordId);
@@ -503,6 +648,7 @@ export default function App() {
     if (!target) return;
     if (!confirm(`Delete invoice #${target.invoiceNo} for ${target.customerName}?`)) return;
     setRecords(prev => prev.filter(r => r.recordId !== recordId));
+    deleteCloudRecord(recordId);
     showToast(`🗑️ Deleted bill #${target.invoiceNo}`);
   }
 
@@ -558,6 +704,23 @@ export default function App() {
     }
   }
 
+  function updateRecordsAndSync(updater) {
+    setRecords(prev => {
+      const next = typeof updater === 'function' ? updater(prev) : updater;
+      next.forEach(nr => {
+        const old = prev.find(p => p.recordId === nr.recordId);
+        if (old && JSON.stringify(old) !== JSON.stringify(nr)) {
+          const stamped = { ...nr, updatedAt: Date.now() };
+          nr.updatedAt = stamped.updatedAt;
+          syncCloudRecord(stamped);
+          const cat = nr.billCategory === 'FRUITS' ? fruitCatalog : catalog;
+          saveInvoiceToSheet(stamped, cat);
+        }
+      });
+      return next;
+    });
+  }
+
   return (
     <div className="min-h-screen flex flex-col bg-slate-100/70">
       <Header
@@ -567,6 +730,8 @@ export default function App() {
         catalogCount={catalog.length + fruitCatalog.length}
         pendingSyncCount={pendingSyncCount}
         onRetrySync={handleFlushQueue}
+        onManualSync={() => pullFromCloud(true)}
+        isSyncingCloud={isSyncingCloud}
         isOnline={isOnline}
       />
 
@@ -603,7 +768,7 @@ export default function App() {
         {activeTab === 'SHEET' && (
           <SheetView
             records={records}
-            setRecords={setRecords}
+            setRecords={updateRecordsAndSync}
             restaurantsList={restaurantsList}
             catalog={combinedCatalog}
             onEditRecordInBill={handleEditRecordInBill}
@@ -618,7 +783,7 @@ export default function App() {
         {activeTab === 'RECORDS' && (
           <RecordsView
             records={records}
-            setRecords={setRecords}
+            setRecords={updateRecordsAndSync}
             restaurantsList={restaurantsList}
             catalog={combinedCatalog}
             onEditRecord={handleEditRecordInBill}
@@ -632,9 +797,23 @@ export default function App() {
         {activeTab === 'CATALOG' && (
           <CatalogView
             catalog={catalog}
-            setCatalog={setCatalog}
+            setCatalog={updater => {
+              setCatalog(prev => {
+                const next = typeof updater === 'function' ? updater(prev) : updater;
+                localStorage.setItem('biroba_cloud_meta_ts', String(Date.now()));
+                syncCloudCatalog({ catalog: next });
+                return next;
+              });
+            }}
             fruitCatalog={fruitCatalog}
-            setFruitCatalog={setFruitCatalog}
+            setFruitCatalog={updater => {
+              setFruitCatalog(prev => {
+                const next = typeof updater === 'function' ? updater(prev) : updater;
+                localStorage.setItem('biroba_cloud_meta_ts', String(Date.now()));
+                syncCloudCatalog({ fruitCatalog: next });
+                return next;
+              });
+            }}
             onOpenAddVegetable={handleOpenAddVegModal}
             showToast={showToast}
           />
@@ -647,7 +826,12 @@ export default function App() {
         onClose={handleCloseAddCustModal}
         onSave={newCust => {
           if (!customCustomers.includes(newCust) && !restaurantsList.includes(newCust)) {
-            setCustomCustomers(prev => [...prev, newCust]);
+            setCustomCustomers(prev => {
+              const next = [...prev, newCust];
+              localStorage.setItem('biroba_cloud_meta_ts', String(Date.now()));
+              syncCloudCatalog({ customCustomers: next });
+              return next;
+            });
           }
           setBillData(prev => ({ ...prev, customerName: newCust }));
           handleCloseAddCustModal();
@@ -662,10 +846,20 @@ export default function App() {
         onClose={handleCloseAddVegModal}
         onSave={newVeg => {
           if (newVeg.category === 'FRUITS') {
-            setFruitCatalog(prev => [...prev, newVeg]);
+            setFruitCatalog(prev => {
+              const next = [...prev, newVeg];
+              localStorage.setItem('biroba_cloud_meta_ts', String(Date.now()));
+              syncCloudCatalog({ fruitCatalog: next });
+              return next;
+            });
             showToast(`✅ Added ${newVeg.name} to fruit catalog`);
           } else {
-            setCatalog(prev => [...prev, newVeg]);
+            setCatalog(prev => {
+              const next = [...prev, newVeg];
+              localStorage.setItem('biroba_cloud_meta_ts', String(Date.now()));
+              syncCloudCatalog({ catalog: next });
+              return next;
+            });
             showToast(`✅ Added ${newVeg.name} to vegetable catalog`);
           }
 

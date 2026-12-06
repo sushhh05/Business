@@ -135,20 +135,17 @@ export default function BillEntry({
     const lastRates = getCustomerLastRates(newCustomer, records);
     setBillData(prev => {
       const updatedItems = { ...prev.items };
-      // For any item that already has quantity entered, re-fetch rates from this restaurant's last bill
+      // Preserve any already-entered rates! Only auto-fill from past bills when rate is currently blank.
       Object.keys(updatedItems).forEach(vegId => {
         const it = updatedItems[vegId];
         if (!it) return;
         const hasQty = String(it.weight || '').trim() !== '';
+        const hasExistingRate = String(it.rate || '').trim() !== '';
 
-        if (hasQty && it.mode !== 'lump_sum' && it.mode !== 'free') {
+        if (hasQty && !hasExistingRate && it.mode !== 'lump_sum' && it.mode !== 'free') {
           if (lastRates[vegId]?.rate && parseFloat(lastRates[vegId].rate) > 0) {
             it.rate = String(lastRates[vegId].rate);
             it.amount = computeRowAmount(it.weight, it.rate, '', it.mode, it.unit);
-          } else {
-            // First bill of that restaurant or item never billed before -> show blank!
-            it.rate = '';
-            it.amount = '';
           }
         }
       });
