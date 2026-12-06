@@ -8,6 +8,8 @@ import {
   COMPANY_INFO,
   computeRecordGrandTotal
 } from '../utils/storage';
+import { generateStatementSheetPdfBytes } from '../utils/pdfGenerator';
+import { shareStatementAsImage, shareStatementPdfOnWhatsApp } from '../utils/whatsappImageShare';
 
 const STATEMENT_DRAFT_KEY = 'biroba_statement_draft_v1';
 
@@ -201,6 +203,53 @@ export default function StatementView({
 
   function handlePrintStatement() {
     window.print();
+  }
+
+  function buildStatementPayload() {
+    const formattedRows = previewRows.map(row => {
+      const numVal = parseFloat(amounts[row.iso]);
+      return {
+        iso: row.iso,
+        display: row.display,
+        amountText: !isNaN(numVal) && numVal > 0 ? formatMoney(numVal) : '-'
+      };
+    });
+    return {
+      statementNo,
+      customerName,
+      fromDate,
+      toDate,
+      rows: formattedRows,
+      totalAmount
+    };
+  }
+
+  async function handleSendStatementPhoto() {
+    await shareStatementAsImage(buildStatementPayload(), showToast);
+  }
+
+  async function handleSendStatementPdfWhatsApp() {
+    await shareStatementPdfOnWhatsApp(buildStatementPayload(), showToast);
+  }
+
+  function handleDownloadStatementPdf() {
+    try {
+      const bytes = generateStatementSheetPdfBytes(buildStatementPayload());
+      const blob = new Blob([bytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      const safeCust = (customerName || 'customer').replace(/[^a-zA-Z0-9]/g, '_');
+      a.download = `Biroba_Statement_${statementNo || 'STMT'}_${safeCust}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showToast('📄 Downloaded Statement PDF');
+    } catch (err) {
+      console.error(err);
+      showToast('❌ Failed to generate Statement PDF');
+    }
   }
 
   return (
@@ -528,14 +577,43 @@ export default function StatementView({
               </label>
             </div>
 
-            <button
-              type="button"
-              onClick={handlePrintStatement}
-              className="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs transition flex items-center gap-1.5 cursor-pointer"
-            >
-              <span>🖨️</span>
-              <span>Print Statement</span>
-            </button>
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-1.5 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={handleSendStatementPhoto}
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                title="Send Statement Photo via WhatsApp"
+              >
+                <span>📲</span>
+                <span>Photo</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleSendStatementPdfWhatsApp}
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-teal-600 hover:bg-teal-700 text-white font-semibold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                title="Send Statement PDF directly on WhatsApp"
+              >
+                <span>📲</span>
+                <span>PDF on WhatsApp</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleDownloadStatementPdf}
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs transition flex items-center justify-center gap-1 shadow-xs cursor-pointer"
+                title="Download Statement PDF"
+              >
+                <span>📄</span>
+                <span>PDF</span>
+              </button>
+              <button
+                type="button"
+                onClick={handlePrintStatement}
+                className="px-2.5 py-2 sm:py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-xs border border-slate-200 transition flex items-center justify-center gap-1 cursor-pointer"
+              >
+                <span>🖨️</span>
+                <span>Print</span>
+              </button>
+            </div>
           </div>
 
           {/* Printable Statement Sheet (Matches Invoice Sheet Layout & Styling Exactly) */}

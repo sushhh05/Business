@@ -567,3 +567,215 @@ export function generateVectorStatementPdfBytes({
   }
   return bytes;
 }
+
+
+/**
+ * Generates a Weekly/Monthly Statement PDF matching the exact corporate Invoice layout,
+ * titled STATEMENT instead of INVOICE.
+ */
+export function generateStatementSheetPdfBytes({
+  statementNo = '',
+  customerName = '',
+  fromDate = '',
+  toDate = '',
+  rows = [],
+  totalAmount = 0
+}) {
+  const fromStr = formatDateLong(fromDate) || formatDateDisplay(fromDate);
+  const toStr = formatDateLong(toDate) || formatDateDisplay(toDate);
+
+  const formattedRows = (rows || []).map((r, idx) => ({
+    no: `${idx + 1}`,
+    date: r.display || formatDateDisplay(r.iso),
+    amount: r.amountText || '-'
+  }));
+
+  if (formattedRows.length === 0) {
+    formattedRows.push({ no: '1', date: 'No dates in range', amount: '-' });
+  }
+
+  const pageW = 595.28;
+  const pageH = 841.89;
+  const tL = 46;
+  const tR = pageW - 46; // 549.28
+  const tW = tR - tL;    // 503.28
+
+  const c1 = tL + 50;  // #
+  const c2 = tL + 340; // Date -> Amount: c2 to tR
+
+  function toPdfY(y) {
+    return (pageH - y).toFixed(2);
+  }
+
+  function createDrawHelpers(ops) {
+    function drawText(text, x, topY, font, size, r, g, b, align = 'left') {
+      const safe = cleanPdfString(text);
+      let drawX = x;
+      const w = approxPdfTextWidth(safe, size, font === 'F2');
+      if (align === 'center') drawX = x - w / 2;
+      else if (align === 'right') drawX = x - w;
+      ops.push(`BT /${font} ${size} Tf ${r} ${g} ${b} rg 1 0 0 1 ${drawX.toFixed(2)} ${toPdfY(topY)} Tm (${safe}) Tj ET`);
+    }
+
+    function drawTableHeader(y, thH = 20) {
+      ops.push(`0.97 0.98 0.99 rg ${tL} ${toPdfY(y + thH)} ${tW.toFixed(2)} ${thH} re f`);
+      ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(y + thH)} ${tW.toFixed(2)} ${thH} re S`);
+      [c1, c2].forEach(x => {
+        ops.push(`${x.toFixed(2)} ${toPdfY(y)} m ${x.toFixed(2)} ${toPdfY(y + thH)} l S`);
+      });
+
+      const textY = y + thH * 0.65;
+      drawText('#', (tL + c1) / 2, textY, 'F2', 8.5, 0.28, 0.33, 0.40, 'center');
+      drawText('Date', c1 + 8, textY, 'F2', 8.5, 0.28, 0.33, 0.40, 'left');
+      drawText('Amount (Rs)', tR - 8, textY, 'F2', 8.5, 0.28, 0.33, 0.40, 'right');
+      return y + thH;
+    }
+
+    function drawTableRow(r, y, rowHeight = 19) {
+      ops.push(`0.88 0.90 0.93 RG 0.5 w ${tL} ${toPdfY(y + rowHeight)} ${tW.toFixed(2)} ${rowHeight} re S`);
+      [c1, c2].forEach(x => {
+        ops.push(`${x.toFixed(2)} ${toPdfY(y)} m ${x.toFixed(2)} ${toPdfY(y + rowHeight)} l S`);
+      });
+
+      const textOffsetY = rowHeight * 0.72;
+      drawText(r.no, (tL + c1) / 2, y + textOffsetY, 'F1', 9, 0.40, 0.45, 0.50, 'center');
+      drawText(r.date, c1 + 8, y + textOffsetY, 'F1', 9.5, 0.06, 0.09, 0.16, 'left');
+      drawText(r.amount, tR - 8, y + textOffsetY, 'F2', 9.5, 0.06, 0.09, 0.16, 'right');
+      return y + rowHeight;
+    }
+
+    function drawTotalsAndSignatory(curY) {
+      ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(curY + 7)} m ${tR.toFixed(2)} ${toPdfY(curY + 7)} l S`);
+
+      const boxW = 200;
+      const boxL = tR - boxW;
+      const totY = curY + 14;
+
+      ops.push(`0.97 0.98 0.99 rg ${boxL} ${toPdfY(totY + 20)} ${boxW.toFixed(2)} 20 re f`);
+      ops.push(`0.80 0.83 0.88 RG 0.8 w ${boxL} ${toPdfY(totY + 20)} ${boxW.toFixed(2)} 20 re S`);
+
+      drawText('TOTAL DUE', boxL + 6, totY + 14, 'F2', 10, 0.06, 0.09, 0.16, 'left');
+      drawText(`Rs ${formatMoney(totalAmount)}`, tR - 6, totY + 14, 'F2', 10.5, 0.06, 0.09, 0.16, 'right');
+
+      const wordY = totY + 34;
+      const wordLabel = 'Amount in words:  ';
+      drawText(wordLabel, tL, wordY, 'F2', 9, 0.06, 0.09, 0.16, 'left');
+      drawText(numberToIndianWords(totalAmount), tL + approxPdfTextWidth(wordLabel, 9, true), wordY, 'F1', 9, 0.06, 0.09, 0.16, 'left');
+
+      ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(wordY + 8)} m ${tR.toFixed(2)} ${toPdfY(wordY + 8)} l S`);
+
+      const sigY = wordY + 22;
+      drawText(`For ${COMPANY_INFO.name}`, tL, sigY, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+      drawText('Authorised Signatory: ______________________', tL, sigY + 14, 'F1', 8.5, 0.25, 0.30, 0.35, 'left');
+    }
+
+    return { drawText, drawTableHeader, drawTableRow, drawTotalsAndSignatory };
+  }
+
+  const pagesOps = [];
+
+  function startPage() {
+    const ops = [];
+    ops.push(`1 1 1 rg 0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)} re f`);
+    ops.push(`0.89 0.91 0.94 RG 0.7 w 22 18 ${(pageW - 44).toFixed(2)} ${(pageH - 36).toFixed(2)} re S`);
+    const h = createDrawHelpers(ops);
+    h.drawText('STATEMENT', tL, 38, 'F1', 7.5, 0.55, 0.60, 0.65, 'left');
+    return { ops, ...h };
+  }
+
+  function drawFullHeader(p) {
+    p.drawText(COMPANY_INFO.name, tL, 62, 'F3', 21, 0.04, 0.06, 0.12, 'left');
+    p.drawText(COMPANY_INFO.tagline, tL, 79, 'F1', 9.5, 0.28, 0.33, 0.40, 'left');
+    p.drawText(`${COMPANY_INFO.address} Phone: ${COMPANY_INFO.phone}`, tL, 92, 'F1', 9, 0.28, 0.33, 0.40, 'left');
+    p.drawText(`Proprietor: ${COMPANY_INFO.proprietor}`, tL, 105, 'F1', 9, 0.12, 0.16, 0.23, 'left');
+
+    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(115)} m ${tR.toFixed(2)} ${toPdfY(115)} l S`);
+
+    const stLbl = 'Statement No.:  ';
+    p.drawText(stLbl, tL, 128, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(statementNo || '—', tL + approxPdfTextWidth(stLbl, 9.5, true), 128, 'F1', 9.5, 0.06, 0.09, 0.16, 'left');
+
+    const perLbl = 'Statement Period:  ';
+    p.drawText(perLbl, tL, 141, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(`${fromStr} to ${toStr}`, tL + approxPdfTextWidth(perLbl, 9.5, true), 141, 'F1', 9.5, 0.06, 0.09, 0.16, 'left');
+
+    const billLbl = 'Bill To (M/s):  ';
+    p.drawText(billLbl, tL, 154, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+    p.drawText(customerName || '—', tL + approxPdfTextWidth(billLbl, 9.5, true), 154, 'F2', 9.5, 0.06, 0.09, 0.16, 'left');
+
+    p.ops.push(`0.88 0.90 0.93 RG 0.8 w ${tL} ${toPdfY(162)} m ${tR.toFixed(2)} ${toPdfY(162)} l S`);
+    return 170;
+  }
+
+  const ITEMS_PER_PAGE = 24;
+  const rowHeight = 19;
+
+  for (let startIdx = 0; startIdx < formattedRows.length; startIdx += ITEMS_PER_PAGE) {
+    const chunk = formattedRows.slice(startIdx, startIdx + ITEMS_PER_PAGE);
+    const p = startPage();
+    let curY = startIdx === 0 ? drawFullHeader(p) : 54;
+
+    curY = p.drawTableHeader(curY, 20);
+    chunk.forEach(r => {
+      curY = p.drawTableRow(r, curY, rowHeight);
+    });
+
+    const isLastChunk = startIdx + ITEMS_PER_PAGE >= formattedRows.length;
+    if (isLastChunk) {
+      if (curY + 115 <= pageH - 30) {
+        p.drawTotalsAndSignatory(curY);
+        pagesOps.push(p);
+      } else {
+        pagesOps.push(p);
+        const pTot = startPage();
+        pTot.drawTotalsAndSignatory(54);
+        pagesOps.push(pTot);
+      }
+    } else {
+      pagesOps.push(p);
+    }
+  }
+
+  const totalPages = pagesOps.length;
+  pagesOps.forEach((p, idx) => {
+    p.drawText(`Page ${idx + 1} of ${totalPages}`, tR, pageH - 24, 'F1', 7.5, 0.55, 0.60, 0.65, 'right');
+  });
+
+  const objects = [];
+  const pageObjIds = [];
+  const firstPageObjId = 6;
+  pagesOps.forEach((_, i) => pageObjIds.push(firstPageObjId + i * 2));
+
+  objects.push('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+  objects.push(`2 0 obj\n<< /Type /Pages /Kids [${pageObjIds.map(id => `${id} 0 R`).join(' ')}] /Count ${totalPages} >>\nendobj\n`);
+  objects.push('3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>\nendobj\n');
+  objects.push('4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+  objects.push('5 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold /Encoding /WinAnsiEncoding >>\nendobj\n');
+
+  pagesOps.forEach((p, i) => {
+    const pageId = firstPageObjId + i * 2;
+    const contentId = pageId + 1;
+    const stream = p.ops.join('\n');
+    objects.push(`${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R /F3 5 0 R >> >> /MediaBox [0 0 ${pageW.toFixed(2)} ${pageH.toFixed(2)}] /Contents ${contentId} 0 R >>\nendobj\n`);
+    objects.push(`${contentId} 0 obj\n<< /Length ${stream.length} >>\nstream\n${stream}\nendstream\nendobj\n`);
+  });
+
+  let pdf = '%PDF-1.4\n';
+  const offsets = [0];
+  for (let i = 0; i < objects.length; i++) {
+    offsets.push(pdf.length);
+    pdf += objects[i];
+  }
+  const xrefPos = pdf.length;
+  pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (let i = 1; i <= objects.length; i++) {
+    pdf += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+  }
+  pdf += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xrefPos}\n%%EOF`;
+
+  const bytes = new Uint8Array(pdf.length);
+  for (let i = 0; i < pdf.length; i++) {
+    bytes[i] = pdf.charCodeAt(i) & 0xff;
+  }
+  return bytes;
+}
